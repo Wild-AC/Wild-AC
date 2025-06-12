@@ -508,14 +508,14 @@ namespace OpenMS
 
   Index ACTrie::findChildBFS_(const Index parent, const AA child_label) const
   {
-    size_t start = trie_[parent()].first_child();
-    size_t end = start + trie_[parent()].nr_children;
-    for (size_t i = start; i < end; ++i)
+    Index::T start = trie_[parent()].first_child();
+    Index::T end = start + trie_[parent()].nr_children;
+    for (Index::T i = start; i < end; ++i)
     {
       if (trie_[i].edge == child_label)
         return Index::T(i);
     }
-    return Index {};
+    return Index::T{};
   }
 
   void ACTrieState::setQuery(const std::string& haystack)
