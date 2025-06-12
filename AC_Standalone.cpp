@@ -70,11 +70,13 @@ void search(const std::vector<string>& peptides, OpenMS::ACTrie& trie, OpenMS::A
 {
   state.setQuery(prot);
   trie.getAllHits(state);
-  for (auto h : state.hits)
+  /**
+  /for (auto h : state.hits)
   {
     std::cout << "Found needle #" << h.needle_index << "(" << peptides[h.needle_index] << ") at pos " << h.query_pos << " in protein " << prot << "\n";
     // here you could do something with the hit, e.g., store it in a vector or print it
   }
+  **/
   func_threads.total_peptides += state.hits.size();
 }
 
