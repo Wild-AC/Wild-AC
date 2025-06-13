@@ -111,14 +111,17 @@ namespace OpenMS
       // add children to BFS
       const auto& children = umap_index2children_naive_[current_index];
       auto bfs_index = bfs_tree.size();
+      // add current node to new trie
+      bfs_tree.push_back(trie_[current_index()]);
+      auto& bfs_node = bfs_tree.back();
+      bfs_node.nr_children = ACNode::ChildCountType(children.size());
+
       for (const auto& child : children)
       {
+        bfs_node.children_bitset[trie_[child()].edge()] = 1; // set child exists
         bfs_q.push(child);
         tmp_parents.emplace_back(Index::T(bfs_index)); // the parent will be added at index = tmp_tree.size()
       }
-      // add current node to new trie
-      bfs_tree.push_back(trie_[current_index()]);
-      bfs_tree.back().nr_children = ACNode::ChildCountType(children.size());
 
       bfs_index2_needles[Index::T(bfs_index)] = std::move(umap_index2needles_[current_index()]);
     };
@@ -148,8 +151,7 @@ namespace OpenMS
     trie_[0].suffix = 0; // must point to itself
 
     Index old_parent {0};
-    // start at depth = 2, since setting suffix links and has_hit for depth 1 is not needed
-    // and will lead to suffix links pointing to itself
+    // start at depth = 2, since setting suffix links and has_hit for depth 1 is not needed (lvl 1 already points to root)
     for (size_t i = 1 + (size_t)trie_[0].nr_children; i < trie_.size(); ++i)
     {
       Index parent = tmp_parents[i];
@@ -508,6 +510,12 @@ namespace OpenMS
 
   Index ACTrie::findChildBFS_(const Index parent, const AA child_label) const
   {
+    // check if it exists
+    if (trie_[parent()].children_bitset[child_label()] == 0)
+    {
+      return Index{}; // return invalid index
+    }
+    // child exists... find it (order of children is random)
     Index::T start = trie_[parent()].first_child();
     Index::T end = start + trie_[parent()].nr_children;
     for (Index::T i = start; i < end; ++i)

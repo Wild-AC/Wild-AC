@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <bitset>
 #include <cassert>
 #include <cstring>
 #include <functional> // for std::hash
@@ -246,6 +247,7 @@ namespace OpenMS
     Index suffix {0};        ///< which node is our suffix?
     Index first_child {0};   ///< which node contains our first child node (if tree is in BFS order)
     // there is room for optimization here, by pulling edge labels into a separate vector (allows for SSE-enabled search of children)
+    std::bitset<26> children_bitset; ///< bitfield of children (if tree is in BFS order); 26 bits are enough to cover all AA incl. (B,J,X,Z)
     AA edge {0};             ///< what is the edge label (from parent to this node)
     ChildCountType nr_children = 0; ///< number of children (if tree is in BFS order); // we could also go with a bitfield of size 22, but that would cost extra 3 bytes per node
     DepthHits depth_and_hits; ///< depth of node in the tree and one bit if a needle ends in this node or any of its suffices
