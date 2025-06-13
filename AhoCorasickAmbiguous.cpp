@@ -513,9 +513,9 @@ namespace OpenMS
     for (Index::T i = start; i < end; ++i)
     {
       if (trie_[i].edge == child_label)
-        return Index::T(i);
+        return i;
     }
-    return Index::T{};
+    return Index{}; // return invalid index
   }
 
   void ACTrieState::setQuery(const std::string& haystack)
