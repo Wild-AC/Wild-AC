@@ -7,6 +7,7 @@
 // --------------------------------------------------------------------------
 
 #include "AhoCorasickAmbiguous.h"
+#include <algorithm>
 #include <cassert>
 #include <queue>
 
@@ -109,7 +110,9 @@ namespace OpenMS
     // lambda for each pop operation on the queue
     auto bfs_op = [&bfs_q, &bfs_tree, &bfs_index2_needles, &tmp_parents, this](Index current_index) {
       // add children to BFS
-      const auto& children = umap_index2children_naive_[current_index];
+      auto& children = umap_index2children_naive_[current_index];
+      std::sort(children.begin(), children.end(), // sort children by edge label (so they have the same order as in the bitset)
+        [&](const Index& a, const Index& b) { return trie_[a()].edge() < trie_[b()].edge(); }); 
       auto bfs_index = bfs_tree.size();
       // add current node to new trie
       bfs_tree.push_back(trie_[current_index()]);
@@ -508,6 +511,14 @@ namespace OpenMS
     return Index {};
   }
 
+  size_t countSetBitsUpTo(const std::bitset<26>& bs, size_t i) {
+    size_t count = 0;
+    for (size_t pos = 0; pos < i; ++pos) {
+      count += bs[pos];  // bs[pos] returns bool, adds 0 or 1
+    }
+    return count;
+  }
+
   Index ACTrie::findChildBFS_(const Index parent, const AA child_label) const
   {
     // check if it exists
@@ -515,15 +526,10 @@ namespace OpenMS
     {
       return Index{}; // return invalid index
     }
-    // child exists... find it (order of children is random)
-    Index::T start = trie_[parent()].first_child();
-    Index::T end = start + trie_[parent()].nr_children;
-    for (Index::T i = start; i < end; ++i)
-    {
-      if (trie_[i].edge == child_label)
-        return i;
-    }
-    return Index{}; // return invalid index
+    // child exists:
+    // .. find its offset (children are ordered by edge label)
+    auto child_offset = countSetBitsUpTo(trie_[parent()].children_bitset, child_label()); 
+    return trie_[parent()].first_child() + child_offset;
   }
 
   void ACTrieState::setQuery(const std::string& haystack)

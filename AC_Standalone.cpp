@@ -169,8 +169,8 @@ int main(int argc, char** argv)
 
   auto search_time = timer.elapsed();
   auto total_time_elapsed = total_time.elapsed();
-  std::cout << "Searched " << stats.total_peptides << " peptides in " << prot_count << " proteins in " << search_time << " seconds (total time:" << total_time_elapsed << ").\n";
-  std::cout << "Average time per peptide: " << (search_time / stats.total_peptides) * 1000.0 << " ms\n";
+  std::cout << "Found " << stats.total_peptides << " peptides in " << prot_count << " proteins in " << search_time << " seconds (total time:" << total_time_elapsed << ").\n";
+  std::cout << "Average time per hit: " << (search_time / stats.total_peptides) * 1000.0 << " ms\n";
   std::cout << "# of hits: " << stats.total_peptides << "\n";
 
 }
