@@ -511,10 +511,10 @@ namespace OpenMS
     return Index {};
   }
 
-  size_t countSetBitsUpTo(const std::bitset<26>& bs, size_t i) {
-    size_t count = 0;
-    for (size_t pos = 0; pos < i; ++pos) {
-      count += bs[pos];  // bs[pos] returns bool, adds 0 or 1
+  int countSetBitsUpTo(const std::bitset<26>& bs, int i) {
+    int count = 0;
+    for (int pos = 0; pos < i; ++pos) {
+      count += bs[pos];
     }
     return count;
   }
