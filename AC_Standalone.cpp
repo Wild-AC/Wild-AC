@@ -12,6 +12,18 @@
 
 #include "AhoCorasickAmbiguous.h"
 
+#ifdef _MSC_VER 
+#include "windows.h"
+#include "psapi.h"
+#elif __APPLE__
+#include <mach/mach.h>
+#include <mach/mach_init.h>
+#elif __linux__
+    #include <cstdio>
+    #include <unistd.h>
+    #include <sys/resource.h> // for rusage
+#endif
+
 using namespace std;
 
 // a very naive function to read a FASTA file
@@ -44,6 +56,36 @@ vector<string> readFASTA(const string& filename)
   return sequences;
 }
 
+bool getProcessPeakMemoryConsumption(size_t& mem_virtual)
+{
+  mem_virtual = 0;
+#ifdef _MSC_VER
+  PROCESS_MEMORY_COUNTERS_EX pmc;
+  if (!GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&pmc, sizeof(pmc)))
+  {
+    return false;
+  }
+  mem_virtual = pmc.PeakWorkingSetSize / 1024; // byte to KB
+  return true;
+#elif __APPLE__
+  rusage ru;
+  if (getrusage(0, &ru) == 0) // success;
+  {
+    mem_virtual = ru.ru_maxrss / 1024; // reported in bytes (whereas Linux is KB!). Convert to KB
+    return true;
+  }
+  return false;
+#else // Linux
+    rusage ru;
+    if (getrusage(0, &ru) == 0) // success;
+    {
+      mem_virtual = ru.ru_maxrss; // in KB already
+      return true;
+    }
+  return false;
+#endif
+}
+
 struct Timer
 {
   Timer() : start_(std::chrono::high_resolution_clock::now()) {}
@@ -56,6 +98,17 @@ struct Timer
 private:
   std::chrono::high_resolution_clock::time_point start_;
 };
+
+string getMaxMemUsage()
+{
+  string mem_usage;
+  {
+    size_t mem_virtual(0);
+    getProcessPeakMemoryConsumption(mem_virtual);
+    if (mem_virtual != 0) mem_usage = to_string(mem_virtual / 1024) + "";
+  }
+  return mem_usage;
+}
 
 struct PeptideHitsStats
 {
@@ -114,6 +167,7 @@ int main(int argc, char** argv)
     ac_trie.addNeedle(peptide);
   }
   ac_trie.compressTrie();
+  std::cout << "trie has " << ac_trie.size() << " nodes after compression\n";
   auto construct_time = timer.elapsed();
   std::cout << "Constructed ACTrie with " << ac_trie.getNeedleCount() << " needles in " << construct_time << " seconds.\n";
 
@@ -172,6 +226,18 @@ int main(int argc, char** argv)
   std::cout << "Found " << stats.total_peptides << " peptides in " << prot_count << " proteins in " << search_time << " seconds (total time:" << total_time_elapsed << ").\n";
   std::cout << "Average time per hit: " << (search_time / stats.total_peptides) * 1000.0 << " ms\n";
   std::cout << "# of hits: " << stats.total_peptides << "\n";
-
+  
+  // 
+  std::cerr << "# max mem; hits; time total; time search; time construct; nr threads; aaa_max; mm_max;fasta_db;fasta_peptides\n";
+  std::cerr << getMaxMemUsage() << ";" <<
+    stats.total_peptides << ";" <<
+    total_time_elapsed << ";" <<
+    search_time << ";" <<
+    construct_time << ";" <<
+    nr_threads << ";" <<
+    aaa_max << ";" <<
+    mm_max << ";" <<
+    fasta_proteins << ";" <<
+    fasta_peptides << "\n";
 }
 
