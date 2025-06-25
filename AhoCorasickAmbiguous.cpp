@@ -210,20 +210,22 @@ namespace OpenMS
     for (AA aa = state.nextValidAA(); aa.isValid(); aa = state.nextValidAA())
     {
       state.tree_pos = stepMaster_(state.tree_pos, aa, state);
+      // deal with spawns in queue: doing it now (instead of after the master ends) benefits from hot caches
+      // and a lot less memory (since only hits from current spawns are found)
+      while (!state.spawns.empty())
+      {
+        ACSpawn& sp = state.spawns.front();
+        // let spawn traverse the tree until it dies. This might add new spawns to the queue.
+        while (stepSpawn_(sp, state));
+        state.spawns.pop();
+      }
       if (addHits_(state.tree_pos, state.textPos(), hits))
       {
         return true;
       };
     }
 
-    // deal with spawns in queue
-    while (!state.spawns.empty())
-    {
-      ACSpawn& sp = state.spawns.front();
-      // let spawn traverse the tree until it dies. This might add new spawns to the queue.
-      while (stepSpawn_(sp, state));
-      state.spawns.pop();
-    }
+
 
     return false;
   }

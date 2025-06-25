@@ -93,7 +93,7 @@ namespace OpenMS
     }
   };
 
-  /// An AminoAcid, with supports construction from char and has convenience functions such as
+  /// An AminoAcid, which supports construction from char and has convenience functions such as
   /// isAmbiguous() or isValid()
   struct AA
   {
@@ -238,7 +238,7 @@ namespace OpenMS
       {
         memset(this, 0, sizeof *this); // make sure bitfields are 0; C++20 allows {} initialization ...
       };
-      uint8_t has_hit : 1; ///< does a pattern end here (or when following suffix links)?
+      uint8_t has_hit: 1; ///< does a pattern end here (or when following suffix links)?
       // we could add another bit here to distinguish between a local hit and suffix hit, but on Windows, this slows it down
       uint8_t depth : 7; ///< depth of node in the trie
     };
@@ -344,6 +344,11 @@ namespace OpenMS
     /// @throw Exception::InvalidValue if @p needles contains an invalid amino acid (such as '*'); you can use getNeedleCount() to trace which needle did cause the exception
     void addNeedlesAndCompress(const std::vector<std::string>& needles);
 
+    size_t size() const
+    {
+      return trie_.size();
+    }
+
     /**
        @brief Traverses the trie in BFS order and makes it more compact and efficient to traverse
 
@@ -404,6 +409,7 @@ namespace OpenMS
     bool addHitsSpawn_(Index i, const ACSpawn& spawn, const size_t text_pos, std::vector<Hit>& hits, const int current_spawn_depths) const;
 
     /// Starting at node @p i, find the child with label @p edge
+    /// This requires an exact match, e.g. if @p edge is an 'X' it will only match to 'X' in the trie (=needles)
     /// If no child exists, follow the suffix link and try again (until root is reached)
     /// Note: This operates on the BFS trie (after compressTrie()), not the naive one.
     Index follow_(const Index i, const AA edge) const;
