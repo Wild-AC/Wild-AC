@@ -513,12 +513,19 @@ namespace OpenMS
     return Index {};
   }
 
-  int countSetBitsUpTo(const std::bitset<26>& bs, int i) {
+  int countSetBitsUpTo(std::bitset<26> bs, int i) {
+#if 0
     int count = 0;
     for (int pos = 0; pos < i; ++pos) {
       count += bs[pos];
     }
     return count;
+#endif
+#if 1
+    unsigned int high_bits_to_eliminate = 26 - i;
+    bs <<= (high_bits_to_eliminate);
+    return bs.count();
+#endif
   }
 
   Index ACTrie::findChildBFS_(const Index parent, const AA child_label) const
