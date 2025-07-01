@@ -69,7 +69,12 @@ namespace OpenMS
     }
     // add hit to last node
     trie_[cn()].depth_and_hits.has_hit = 1;
+    
     // remember a needle ends here
+    if (umap_index2needles_.size() <= cn()) // make sure there is enough space
+    { // increase to next power of 2
+      umap_index2needles_.resize(std::bit_ceil(cn() + 1)); // +1 since bit_ceil(x)^2 == x iff x is a power of 2 (i.e. no resize takes place)
+    }
     umap_index2needles_[cn()].push_back(needle_count_);
     ++needle_count_;
   }
@@ -99,6 +104,7 @@ namespace OpenMS
 
     // translate old naive node index to new node index in BFS
     decltype(umap_index2needles_) bfs_index2_needles;
+    bfs_index2_needles.resize(trie_.size());
 
     // points to the parent node for each node in the final BFS tree.
     // (needed for suffix construction)
@@ -115,7 +121,7 @@ namespace OpenMS
       // add current node to new trie
       bfs_tree.push_back(trie_[current_index()]);
       auto& bfs_node = bfs_tree.back();
-      auto& children = umap_index2children_naive_[current_index];
+      auto& children = umap_index2children_naive_[current_index()];
       bfs_node.nr_children = ACNode::ChildCountType(children.size());
       std::sort(children.begin(), children.end(), // sort children by edge label (so they have the same order as in the bitset)
                 [&](const Index& a, const Index& b) { return trie_[a()].edge() < trie_[b()].edge(); }); 
@@ -127,7 +133,7 @@ namespace OpenMS
         tmp_parents.emplace_back(Index::T(bfs_index)); // the parent will be added at index = tmp_tree.size()
       }
 
-      bfs_index2_needles.emplace_hint(bfs_index2_needles.end(), Index::T(bfs_index), std::move(umap_index2needles_[current_index()]));
+      bfs_index2_needles[bfs_index] = std::move(umap_index2needles_[current_index()]);
     };
 
     // create root manually
@@ -233,6 +239,10 @@ namespace OpenMS
 
   Index ACTrie::add_(const Index index, const AA label)
   {
+    if (umap_index2children_naive_.capacity() <= index())
+    { // double...
+      umap_index2children_naive_.resize(umap_index2children_naive_.capacity() * 2);
+    }
     Index ch = findChildNaive_(index, label);
     if (ch.isInvalid())
     {
@@ -241,7 +251,8 @@ namespace OpenMS
       // create new node with label and depth
       trie_.emplace_back(label, trie_[index()].depth_and_hits.depth + 1);
       // add child to parent
-      umap_index2children_naive_[index].push_back(ch);
+
+      umap_index2children_naive_[index()].push_back(ch);
     }
     return ch;
   }
@@ -506,7 +517,7 @@ namespace OpenMS
 
   Index ACTrie::findChildNaive_(Index parent, AA child_label)
   {
-    for (auto child : umap_index2children_naive_[parent])  // OMS_CODING_TEST_EXCLUDE Note: only a 4byte type. Copy it!
+    for (auto child : umap_index2children_naive_[parent()])  // OMS_CODING_TEST_EXCLUDE Note: only a 4byte type. Copy it!
     {
       if (trie_[child.pos()].edge == child_label)
         return child;

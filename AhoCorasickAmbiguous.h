@@ -521,9 +521,9 @@ namespace OpenMS
     uint32_t max_mm_ {0};       ///< maximum number of mismatches allowed
 
     /// maps a node to which needles end there (valid for both naive and BFS tree)
-    std::unordered_map<Index, std::vector<uint32_t>> umap_index2needles_;
+    std::vector<std::vector<uint32_t>> umap_index2needles_ = { {} }; // one empty element to allow capacity doubling; note: sparse vector but still much faster and less memory than unordered_map
     /// maps the child nodes of a node for the naive tree; only needed during naive trie construction; storing children in the BFS trie modeled in the ACNodes directly
-    std::unordered_map<Index, std::vector<Index>> umap_index2children_naive_;
+    std::vector<std::vector<Index>> umap_index2children_naive_ = { {} }; // one empty element to allow capacity doubling
   };
 
 } // namespace OpenMS
