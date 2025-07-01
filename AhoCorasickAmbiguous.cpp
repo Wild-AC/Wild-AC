@@ -8,6 +8,7 @@
 
 #include "AhoCorasickAmbiguous.h"
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <queue>
 
@@ -108,25 +109,25 @@ namespace OpenMS
     std::queue<Index> bfs_q; 
 
     // lambda for each pop operation on the queue
-    auto bfs_op = [&bfs_q, &bfs_tree, &bfs_index2_needles, &tmp_parents, this](Index current_index) {
-      // add children to BFS
-      auto& children = umap_index2children_naive_[current_index];
-      std::sort(children.begin(), children.end(), // sort children by edge label (so they have the same order as in the bitset)
-        [&](const Index& a, const Index& b) { return trie_[a()].edge() < trie_[b()].edge(); }); 
+    auto bfs_op = [&bfs_q, &bfs_tree, &bfs_index2_needles, &tmp_parents, this](Index current_index)
+    {
       auto bfs_index = bfs_tree.size();
       // add current node to new trie
       bfs_tree.push_back(trie_[current_index()]);
       auto& bfs_node = bfs_tree.back();
+      auto& children = umap_index2children_naive_[current_index];
       bfs_node.nr_children = ACNode::ChildCountType(children.size());
+      std::sort(children.begin(), children.end(), // sort children by edge label (so they have the same order as in the bitset)
+                [&](const Index& a, const Index& b) { return trie_[a()].edge() < trie_[b()].edge(); }); 
 
-      for (const auto& child : children)
+      for (const auto child : children)
       {
-        bfs_node.children_bitset[trie_[child()].edge()] = 1; // set child exists
+        bfs_node.children_bitset.set(trie_[child()].edge()); // set child exists
         bfs_q.push(child);
         tmp_parents.emplace_back(Index::T(bfs_index)); // the parent will be added at index = tmp_tree.size()
       }
 
-      bfs_index2_needles[Index::T(bfs_index)] = std::move(umap_index2needles_[current_index()]);
+      bfs_index2_needles.emplace_hint(bfs_index2_needles.end(), Index::T(bfs_index), std::move(umap_index2needles_[current_index()]));
     };
 
     // create root manually
@@ -147,7 +148,7 @@ namespace OpenMS
 
     // switch to BFS trie
     trie_ = std::move(bfs_tree);
-    umap_index2needles_ = std::move(bfs_index2_needles);
+    umap_index2needles_.swap(bfs_index2_needles);
 
     // compute suffix links (could also be done while creating the trie, but it would make the code more complex)
     // .. and hit flag
@@ -313,13 +314,13 @@ namespace OpenMS
     }
 
     // no direct child; are we at root?
-    if (i() == 0)
+    if (i.pos() == 0)
     {
       return 0;
     }
       
     // follow from the suffix...
-    Index suf = trie_[i()].suffix;
+    Index suf = trie_[i.pos()].suffix;
     assert(suf.isValid());
     return follow_(suf, aa);
   }
@@ -513,7 +514,7 @@ namespace OpenMS
     return Index {};
   }
 
-  int countSetBitsUpTo(std::bitset<26> bs, int i) {
+  int countSetBitsUpTo(Bitset bs, int i) {
 #if 0
     int count = 0;
     for (int pos = 0; pos < i; ++pos) {
@@ -524,14 +525,14 @@ namespace OpenMS
 #if 1
     unsigned int high_bits_to_eliminate = 26 - i;
     bs <<= (high_bits_to_eliminate);
-    return bs.count();
+    return bs.pop_count();
 #endif
   }
 
   Index ACTrie::findChildBFS_(const Index parent, const AA child_label) const
   {
     // check if it exists
-    if (trie_[parent()].children_bitset[child_label()] == 0)
+    if (trie_[parent()].children_bitset.test(child_label()) == 0)
     {
       return Index{}; // return invalid index
     }
@@ -603,37 +604,6 @@ namespace OpenMS
       }
     }
     return res;
-  }
-
-
-  bool Index::isInvalid() const
-  {
-    return i_ == std::numeric_limits<T>::max();
-  }
-
-  bool Index::isValid() const
-  {
-    return i_ != std::numeric_limits<T>::max();
-  }
-
-  Index::T Index::operator()() const
-  {
-    return i_;
-  }
-
-  bool Index::operator==(const Index other) const
-  {
-    return i_ == other.i_;
-  }
-
-  Index::T& Index::pos()
-  {
-    return i_;
-  }
-
-  Index::T Index::pos() const
-  {
-    return i_;
   }
 
 } // namespace OpenMS

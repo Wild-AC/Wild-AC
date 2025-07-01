@@ -1,7 +1,7 @@
 # Makefile for building AC_Standalone
 
 CXX := g++
-CXXFLAGS := -O3 -march=native -mtune=native -std=c++17 -fopenmp
+CXXFLAGS := -O3 -march=native -mtune=native -std=c++20 -fopenmp
 
 TARGET := AC_Standalone
 SRCS := AC_Standalone.cpp AhoCorasickAmbiguous.cpp

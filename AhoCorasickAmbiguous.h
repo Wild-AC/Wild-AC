@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
+#include <bit> // for std::popcount
 
 namespace OpenMS
 {
@@ -181,28 +182,46 @@ namespace OpenMS
   public:
     using T = uint32_t;
     /// default C'tor; creates an invalid index
-    Index() = default;
+    constexpr Index() = default;
     
     /// C'tor from T
-    Index(T val) : i_(val) {};
+    constexpr Index(T val) : i_(val) {};
 
     /// is this Index invalid, i.e. should not be dereferenced
-    bool isInvalid() const;
+    constexpr bool isInvalid() const
+    {
+      return i_ == std::numeric_limits<T>::max();
+    }
 
     /// is this Index valid, i.e. an actual index into a vector?
-    bool isValid() const;
+    constexpr bool isValid() const
+    {
+      return i_ != std::numeric_limits<T>::max();
+    }
 
     /// convert to a number (might be invalid, check with .isValid() first)
-    T operator()() const;
+    constexpr T operator()() const
+    {
+      return i_;
+    }
 
     /// equality operator
-    bool operator==(const Index other) const;
+    constexpr bool operator==(const Index other) const
+    {
+      return i_ == other.i_;
+    }
 
     /// allows to set the index, using `index.pos() = 3;` or simply read its value
-    T& pos();
+    constexpr T& pos()
+    {
+      return i_;
+    }
 
     /// allows to read the index, using `index.pos()` 
-    T pos() const;
+    constexpr T pos() const
+    {
+      return i_;
+    }
   private:
     T i_ = std::numeric_limits<T>::max(); ///< internal number representation; invalid state by default
   };
@@ -219,6 +238,56 @@ template<> struct std::hash<OpenMS::Index>
 
 namespace OpenMS
 {
+  /// Custom bitset which uses a 32-bit integer to store bits (instead of 8 bytes for std::bitset<32> on Clang/GCC).
+  struct Bitset {
+    uint32_t bits = 0;
+
+    // Set bit at position `pos` (0-based)
+    void set(size_t pos) {
+      bits |= (1u << pos);
+    }
+
+    // Clear bit at position `pos`
+    void clear(size_t pos) {
+      bits &= ~(1u << pos);
+    }
+
+    // Check if bit at position `pos` is set
+    bool test(int pos) const {
+      return (bits >> pos) & 1u;
+    }
+
+    // Left shift the bitset by `n` positions
+    Bitset operator<<(int n) const {
+      Bitset o = *this;
+      return o <<= n;
+    }
+
+    // Right shift the bitset by `n` positions
+    Bitset operator>>(int n) const {
+      Bitset o = *this;
+      return o >>= n;
+    }
+
+    // Left shift the bitset by `n` positions
+    Bitset& operator<<=(int n) {
+      bits = bits << n;
+      return *this;
+    }
+
+    // Right shift the bitset by `n` positions
+    Bitset& operator>>=(int n) {
+      bits = bits >> n;
+      return *this;
+    }
+
+    // Count number of set bits (population count)
+    size_t pop_count() const {
+      return std::popcount(bits);
+    }
+  }; // end Bitset
+
+
   /// A node in the AhoCorasick trie.
   /// Internally manages the suffix link and an index where its children start (this relies on the trie being stored in BFS order)
   struct ACNode
@@ -245,10 +314,11 @@ namespace OpenMS
 
     using ChildCountType = uint8_t; 
 
+    // do not use, since GCC/clang waste 8 bytes here.
+    //std::bitset<26> children_bitset; ///< bitfield of children (if tree is in BFS order); 26 bits are enough to cover all AA incl. (B,J,X,Z)
+    Bitset children_bitset;  ///< bitfield of children (if tree is in BFS order); 26 bits are enough to cover all AA incl. (B,J,X,Z)
     Index suffix {0};        ///< which node is our suffix?
     Index first_child {0};   ///< which node contains our first child node (if tree is in BFS order)
-    // there is room for optimization here, by pulling edge labels into a separate vector (allows for SSE-enabled search of children)
-    std::bitset<26> children_bitset; ///< bitfield of children (if tree is in BFS order); 26 bits are enough to cover all AA incl. (B,J,X,Z)
     AA edge {0};             ///< what is the edge label (from parent to this node)
     ChildCountType nr_children = 0; ///< number of children (if tree is in BFS order); // we could also go with a bitfield of size 22, but that would cost extra 3 bytes per node
     DepthHits depth_and_hits; ///< depth of node in the tree and one bit if a needle ends in this node or any of its suffices
