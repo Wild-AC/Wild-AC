@@ -557,7 +557,7 @@ namespace OpenMS
   {
     hits.clear();
     query_ = haystack;
-    it_q_ = query_.begin();
+    it_q_ = &query_[0];
     tree_pos = 0;
     while (!spawns.empty())
     {
@@ -567,10 +567,10 @@ namespace OpenMS
 
   size_t ACTrieState::textPos() const
   {
-    return std::distance(query_.cbegin(), it_q_);
+    return std::distance(&query_[0], it_q_);
   }
 
-  std::string::const_iterator ACTrieState::textPosIt() const
+  const char* ACTrieState::textPosIt() const
   {
     return it_q_;
   }
@@ -584,36 +584,39 @@ namespace OpenMS
 
   AA ACTrieState::nextValidAA()
   {
-    return OpenMS::nextValidAA(query_.cend(), it_q_);
+    return OpenMS::nextValidAA(it_q_);
   }
 
-  ACSpawn::ACSpawn(std::string::const_iterator query_pos, Index tree_pos, uint8_t max_aa, uint8_t max_mm, uint8_t max_prefix_loss) :
+  ACSpawn::ACSpawn(const char* query_pos, Index tree_pos, uint8_t max_aa, uint8_t max_mm, uint8_t max_prefix_loss) :
       it_query(query_pos), tree_pos(tree_pos), max_aaa_leftover(max_aa), max_mm_leftover(max_mm), max_prefix_loss_leftover(max_prefix_loss)
   {
   }
 
   size_t ACSpawn::textPos(const ACTrieState& state) const
   {
-    return std::distance(state.query_.cbegin(), it_query);
+    return std::distance(&state.query_[0], it_query);
   }
 
   AA ACSpawn::nextValidAA(const ACTrieState& state)
   {
-    return OpenMS::nextValidAA(state.query_.cend(), it_query);
+    return OpenMS::nextValidAA(it_query);
   }
 
-  AA nextValidAA(const std::string::const_iterator end, std::string::const_iterator& it_q)
+  AA nextValidAA(const char*& it_q)
   {
+    const char* it_q_local = it_q; // local copy; huge performance loss to work on it_q directly (due to reference)
     AA res {'?'}; // invalid
-    while (it_q != end)
+    while (*it_q_local != '\0')
     {
-      res = AA(*it_q);
-      ++it_q;
+      res = AA(*it_q_local);
+      ++it_q_local;
       if (res.isValid())
       {
+        it_q = it_q_local; // update the reference to iterator
         return res;
       }
     }
+    it_q = it_q_local; // update the reference to iterator
     return res;
   }
 

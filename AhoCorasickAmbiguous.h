@@ -334,7 +334,7 @@ namespace OpenMS
     ACSpawn() = delete;
 
     /// C'tor with arguments
-    ACSpawn(std::string::const_iterator query_pos, Index tree_pos, uint8_t max_aa, uint8_t max_mm, uint8_t max_prefix_loss);
+    ACSpawn(const char* query_pos, Index tree_pos, uint8_t max_aa, uint8_t max_mm, uint8_t max_prefix_loss);
 
     /// Where in the text are we currently?
     size_t textPos(const ACTrieState& state) const;
@@ -343,7 +343,7 @@ namespace OpenMS
     /// This moves the internal iterator for the query forwards.
     AA nextValidAA(const ACTrieState& state);
 
-    std::string::const_iterator it_query; ///< position in query
+    const char* it_query = 0; ///< position in query
     Index tree_pos;                       ///< position in trie
     uint8_t max_aaa_leftover {0};         ///< number of ambiguous AAs the spawn can yet tolerate before exceeding the limit
     uint8_t max_mm_leftover {0};          ///< number of mismatches the spawn can yet tolerate before exceeding the limit
@@ -352,7 +352,7 @@ namespace OpenMS
 
   /// Return the first valid AA from current position of @p it_q in the string, or (if the string ends) an invalid AA
   /// On return, @p it_q points to AA after the returned AA.
-  AA nextValidAA(const std::string::const_iterator end, std::string::const_iterator& it_q);
+  AA nextValidAA(const char*& it_q);
 
   /// A state object for an ACTrie, i.e. dynamic information when traversing the trie (which is 'const' after construction)
   /// Useful when using multi-threading; each thread can walk the trie and keep track of its state using an instance of this class
@@ -367,7 +367,7 @@ namespace OpenMS
     size_t textPos() const;
 
     /// Where in the text are we currently?
-    std::string::const_iterator textPosIt() const;
+    const char* textPosIt() const;
 
     /// The current query
     const std::string& getQuery() const;
@@ -377,12 +377,11 @@ namespace OpenMS
     AA nextValidAA();
 
     std::vector<Hit> hits;             ///< current hits found
-    Index tree_pos;                    ///< position in trie (for the master)
     std::queue<ACSpawn> spawns;        ///< initial spawn points which are currently active and need processing
-
+    Index tree_pos;                    ///< position in trie (for the master)
   private:
+    const char* it_q_;                 ///< position in query
     std::string query_;                ///< current query ( = haystack = text)
-    std::string::const_iterator it_q_; ///< position in query
   };
 
   /// An Aho Corasick trie (a set of nodes with suffix links mainly)
