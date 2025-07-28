@@ -314,13 +314,13 @@ namespace OpenMS
 
     using ChildCountType = uint8_t; 
 
-    // do not use, since GCC/clang waste 8 bytes here.
+    // do not use std::bitset, since GCC/clang wastes 8 bytes here.
     //std::bitset<26> children_bitset; ///< bitfield of children (if tree is in BFS order); 26 bits are enough to cover all AA incl. (B,J,X,Z)
     Bitset children_bitset;  ///< bitfield of children (if tree is in BFS order); 26 bits are enough to cover all AA incl. (B,J,X,Z)
     Index suffix {0};        ///< which node is our suffix?
     Index first_child {0};   ///< which node contains our first child node (if tree is in BFS order)
     AA edge {0};             ///< what is the edge label (from parent to this node)
-    ChildCountType nr_children = 0; ///< number of children (if tree is in BFS order); // we could also go with a bitfield of size 22, but that would cost extra 3 bytes per node
+    ChildCountType nr_children = 0; ///< number of children (if tree is in BFS order); (popcount on children_bitset will do the same but we have the space due to padding)
     DepthHits depth_and_hits; ///< depth of node in the tree and one bit if a needle ends in this node or any of its suffices
   };
   
