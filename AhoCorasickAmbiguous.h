@@ -244,6 +244,10 @@ namespace OpenMS
 
     // Set bit at position `pos` (0-based)
     void set(size_t pos) {
+      if (!(pos >= 0 && pos < 32))
+      {
+        throw 122;
+      }
       bits |= (1u << pos);
     }
 
@@ -254,6 +258,7 @@ namespace OpenMS
 
     // Check if bit at position `pos` is set
     bool test(int pos) const {
+      if (pos < 0 || pos >= 32) throw 1;
       return (bits >> pos) & 1u;
     }
 
