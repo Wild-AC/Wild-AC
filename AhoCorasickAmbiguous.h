@@ -243,22 +243,17 @@ namespace OpenMS
     uint32_t bits = 0;
 
     // Set bit at position `pos` (0-based)
-    void set(size_t pos) {
-      if (!(pos >= 0 && pos < 32))
-      {
-        throw 122;
-      }
+    void set(int pos) {
       bits |= (1u << pos);
     }
 
     // Clear bit at position `pos`
-    void clear(size_t pos) {
+    void clear(int pos) {
       bits &= ~(1u << pos);
     }
 
     // Check if bit at position `pos` is set
     bool test(int pos) const {
-      if (pos < 0 || pos >= 32) throw 1;
       return (bits >> pos) & 1u;
     }
 
@@ -268,26 +263,21 @@ namespace OpenMS
       return o <<= n;
     }
 
-    // Right shift the bitset by `n` positions
-    Bitset operator>>(int n) const {
-      Bitset o = *this;
-      return o >>= n;
-    }
-
     // Left shift the bitset by `n` positions
     Bitset& operator<<=(int n) {
-      bits = bits << n;
-      return *this;
-    }
-
-    // Right shift the bitset by `n` positions
-    Bitset& operator>>=(int n) {
-      bits = bits >> n;
+      if (n > 31)
+      { // if we shift more than 31 bits, behaviour is undefined (e.g. GCC/Clang/MSVC will not modify 'bits' if n==32)
+        bits = 0; // shift out all bits
+      }
+      else
+      {
+        bits <<= n;
+      }
       return *this;
     }
 
     // Count number of set bits (population count)
-    size_t pop_count() const {
+    int pop_count() const {
       return std::popcount(bits);
     }
   }; // end Bitset

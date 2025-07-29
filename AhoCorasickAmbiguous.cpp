@@ -13,7 +13,7 @@
 #include <queue>
 
 #include <tuple>
-#include <iostream>
+
 namespace OpenMS
 {
   /**
@@ -333,7 +333,6 @@ namespace OpenMS
     // follow from the suffix...
     Index suf = trie_[i.pos()].suffix;
     assert(suf.isValid());
-    std::cout << "following from " << i.pos() << " to " << suf.pos() << " for AA " << (int)aa() << "\n";
     return follow_(suf, aa);
   }
 
@@ -526,22 +525,16 @@ namespace OpenMS
     return Index {};
   }
 
-  int countSetBitsUpTo(Bitset bs, int i) {
-  //int countSetBitsUpTo(std::bitset<26> bs, int i) {
-#if 0
-    int count = 0;
-    for (int pos = 0; pos < i; ++pos) {
-      count += bs[pos];
-    }
-    return count;
-#endif
-#if 1
+  int countSetBitsUpTo(Bitset bs, int i)
+  {
     static_assert(sizeof(bs) == 4, "Bitset must be 32 bits wide");
+    if (0 == i)
+    {
+      return 0; // no bits to count
+    }
     unsigned int high_bits_to_eliminate = 32 - i;
     bs <<= (high_bits_to_eliminate);
     return bs.pop_count();
-    //return bs.count();
-#endif
   }
 
   Index ACTrie::findChildBFS_(const Index parent, const AA child_label) const
@@ -554,7 +547,6 @@ namespace OpenMS
     // child exists:
     // .. find its offset (children are ordered by edge label)
     auto child_offset = countSetBitsUpTo(trie_[parent()].children_bitset, child_label()); 
-    std::cout << "parent: " << parent.pos() << "child_offset: " << child_offset << " for label " << child_label() << "\n";
     return trie_[parent()].first_child() + child_offset;
   }
 
