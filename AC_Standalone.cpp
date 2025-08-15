@@ -166,6 +166,7 @@ int main(int argc, char** argv)
     }
     ac_trie.addNeedle(peptide);
   }
+  std::cout << "Ambiguous peptides detected? " << (peptide_has_X ? "YES\n" : "NO\n");
   ac_trie.compressTrie();
   std::cout << "trie has " << ac_trie.size() << " nodes after compression\n";
   auto construct_time = timer.elapsed();
@@ -189,10 +190,12 @@ int main(int argc, char** argv)
       const auto& prot_seq = proteins[i];
 
       // check if there are stretches of 'X' in the protein, but not in the peptide
-      if (0) // !peptide_has_X && prot_seq.find('X') != string::npos)  // skip this for now; complicates comparison
+      //if (0) // !peptide_has_X && prot_seq.find('X') != string::npos)  // skip this for now; complicates comparison
+      if (size_t offset; !peptide_has_X && (offset = prot_seq.find('X')) != string::npos)
       {
+        --offset; // re-find the first 'X'
         // create chunks of the protein (splitting it at stretches of 'X..X') and feed them to AC one by one
-        size_t offset = -1, start = 0;
+        size_t start = 0;
         while ((offset = prot_seq.find(jumpX, offset + 1)) != std::string::npos)
         {
           //std::cout << "found X..X at " << offset << " in protein " << proteins[i].identifier << "\n";
