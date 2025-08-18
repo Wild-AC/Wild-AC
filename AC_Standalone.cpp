@@ -194,20 +194,24 @@ int main(int argc, char** argv)
       if (size_t offset; !peptide_has_X && (offset = prot_seq.find('X')) != string::npos)
       {
         --offset; // re-find the first 'X'
-        // create chunks of the protein (splitting it at stretches of 'X..X') and feed them to AC one by one
+        //std::cout << jumpX << " in protein " << proteins[i] << "?\n";
+          // create chunks of the protein (splitting it at stretches of 'X..X') and feed them to AC one by one
         size_t start = 0;
         while ((offset = prot_seq.find(jumpX, offset + 1)) != std::string::npos)
         {
-          //std::cout << "found X..X at " << offset << " in protein " << proteins[i].identifier << "\n";
-          search(peptides, ac_trie, ac_state, prot_seq.substr(start, offset + jumpX.size() - start), stats_threads);
+          //std::cout << "found X..X at " << start << "..." << offset << '\n';
+          //std::cout << "substr: " << start << "..." << offset + jumpX.size() - start << "\n";
+          search(peptides, ac_trie, ac_state, prot_seq.substr(start, offset + jumpX.size() - start - 1), stats_threads);
           // skip ahead while we encounter more X...
           while (offset + jumpX.size() < prot_seq.size() && prot_seq[offset + jumpX.size()] == 'X') ++offset;
-          start = offset;
+          start = offset + 1;
           //std::cout << "  new start: " << start << "\n";
         }
         // last chunk
         if (start < prot_seq.size())
         {
+          //std::cout << "found X..X at " << start << "..." << offset << '\n';
+          //std::cout << "substr: " << start << "..." << offset + jumpX.size() - start << "\n";
           search(peptides, ac_trie, ac_state, prot_seq.substr(start), stats_threads);
         }
       }
