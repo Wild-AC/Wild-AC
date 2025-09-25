@@ -356,39 +356,33 @@ namespace OpenMS
 
   Index ACTrie::stepMaster_(const Index i, const AA edge, ACTrieState& state) const
   {
-    // has direct child (could also be an ambiguous AA - we don't care as long as a needle did contain that character)
-    Index ch = findChildBFS_(i, edge);
-    
     const bool consider_ambAA = max_aaa_ != 0;
     const bool consider_MM = max_mm_ != 0;
     
     // AAA
     if (edge.isAmbiguous())
-    { // create spawns?
+    { // create AAA spawns?
       AA from(edge), to(edge);
       if (consider_ambAA)
       { // first try AAA's (since edge is AAA)
-        std::tie(from, to) = _getSpawnRange(edge);
+        std::tie(from, to) = _getSpawnRange(edge); // e.g. [D,N] for B; i.e. create two spawns; Master will follow 'B' (if exists in pattern; if not, it will end up in root)
         createSpawns_(i, from, to, state, max_aaa_ - 1, max_mm_);
       }
       // test all other AA's for mismatch
       if (consider_MM)
       { 
-        createMMSpawns_(i, from, to, edge, state, max_aaa_, max_mm_ - 1);
+        createMMSpawns_(i, from, to, edge, state, max_aaa_, max_mm_ - 1); // try a MM for all AA's other than [from...to]
       }
-
-      // outdated dogma:
-      // reset master to root (we are not allowed to have a path which contains an AAA in the master)
-      //return {0};
-    }                       
-    // edge is unambiguous
+    }
+    // edge is unambiguous:
     else if (consider_MM)
     { // try a MM for all AA's other than 'edge'
       createMMSpawns_(i, edge, edge, edge, state, max_aaa_, max_mm_ - 1);
     }
   
     // Master continues with the AA, no matter what it was...
-    
+    Index ch = findChildBFS_(i, edge);
+
     // has direct child (could also be an ambiguous AA - we don't care as long as a needle did contain that character)
     if (ch.isValid())
     {
@@ -517,7 +511,7 @@ namespace OpenMS
 
   Index ACTrie::findChildNaive_(Index parent, AA child_label)
   {
-    for (auto child : umap_index2children_naive_[parent()])  // OMS_CODING_TEST_EXCLUDE Note: only a 4byte type. Copy it!
+    for (Index child : umap_index2children_naive_[parent()])  // only a 4byte type: copy it
     {
       if (trie_[child.pos()].edge == child_label)
         return child;
@@ -525,14 +519,15 @@ namespace OpenMS
     return Index {};
   }
 
-  int countSetBitsUpTo(Bitset bs, int i)
+  /// Count how many bits are set in the bitset up to (not including) position i
+  int countSetBitsUpTo(Bitset bs, unsigned int i)
   {
     static_assert(sizeof(bs) == 4, "Bitset must be 32 bits wide");
     if (0 == i)
     {
       return 0; // no bits to count
     }
-    unsigned int high_bits_to_eliminate = 32 - i;
+    unsigned int high_bits_to_eliminate = 32 - i; // i should be <= 31 (we don't check for performance reasons)
     bs <<= (high_bits_to_eliminate);
     return bs.pop_count();
   }
@@ -609,8 +604,7 @@ namespace OpenMS
       ++it_q_local;
       if (res.isValid())
       {
-        it_q = it_q_local; // update the reference to iterator
-        return res;
+        break;
       }
     }
     it_q = it_q_local; // update the reference to iterator
