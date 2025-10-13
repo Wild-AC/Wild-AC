@@ -323,26 +323,26 @@ namespace OpenMS
   struct ACTrieState;
 
   /// a spin-off search path through the trie, which can deal with ambiguous AAs and mismatches
-  struct ACSpawn
+  struct ACScout
   {
     /// No default C'tor
-    ACSpawn() = delete;
+    ACScout() = delete;
 
     /// C'tor with arguments
-    ACSpawn(const char* query_pos, Index tree_pos, uint8_t max_aa, uint8_t max_mm, uint8_t max_prefix_loss);
+    ACScout(const char* query_pos, Index tree_pos, uint8_t max_aa, uint8_t max_mm, uint8_t max_prefix_loss);
 
     /// Where in the text are we currently?
     size_t textPos(const ACTrieState& state) const;
 
     /// Return the next valid AA in the query. If the query was fully traversed, an invalid AA is returned.
     /// This moves the internal iterator for the query forwards.
-    AA nextValidAA(const ACTrieState& state);
+    AA nextValidAA();
 
     const char* it_query = 0; ///< position in query
     Index tree_pos;                       ///< position in trie
-    uint8_t max_aaa_leftover {0};         ///< number of ambiguous AAs the spawn can yet tolerate before exceeding the limit
-    uint8_t max_mm_leftover {0};          ///< number of mismatches the spawn can yet tolerate before exceeding the limit
-    uint8_t max_prefix_loss_leftover {0}; ///< number of AA's which can get lost by following suffix links, before the spawn must retire; reaching 0 means retire
+    uint8_t max_aaa_leftover {0};         ///< number of ambiguous AAs the scout can yet tolerate before exceeding the limit
+    uint8_t max_mm_leftover {0};          ///< number of mismatches the scout can yet tolerate before exceeding the limit
+    uint8_t max_prefix_loss_leftover {0}; ///< number of AA's which can get lost by following suffix links, before the scout must retire; reaching 0 means retire
   };
 
   /// Return the first valid AA from current position of @p it_q in the string, or (if the string ends) an invalid AA
@@ -353,7 +353,7 @@ namespace OpenMS
   /// Useful when using multi-threading; each thread can walk the trie and keep track of its state using an instance of this class
   struct ACTrieState
   {
-    friend ACSpawn;
+    friend ACScout;
     /// Set a haystack (query) where the needles (patterns) are to be searched
     /// This also resets the current trie-node to ROOT, and voids the hits
     void setQuery(const std::string& haystack);
@@ -372,8 +372,8 @@ namespace OpenMS
     AA nextValidAA();
 
     std::vector<Hit> hits;             ///< current hits found
-    std::queue<ACSpawn> spawns;        ///< initial spawn points which are currently active and need processing
-    Index tree_pos;                    ///< position in trie (for the master)
+    std::queue<ACScout> scouts;        ///< initial scout points which are currently active and need processing
+    Index tree_pos;                    ///< position in trie (for the Primary)
   private:
     const char* it_q_;                 ///< position in query
     std::string query_;                ///< current query ( = haystack = text)
@@ -451,7 +451,7 @@ namespace OpenMS
   private:
     /// Resume search at the last position in the query and node in the trie.
     /// If a node (or any suffices) are a hit, then @p state.hits is NOT cleared, but filled and true is returned.
-    /// If the query ends and all spawns are processed, false is returned (but hits might still have changed)
+    /// If the query ends and all scouts are processed, false is returned (but hits might still have changed)
     bool nextHitsNoClear_(ACTrieState& state) const;
 
     /// Insert a new child node into the trie (unless already present) when starting at parent node @p from and following the edge labeled @p edge.
@@ -469,8 +469,8 @@ namespace OpenMS
     **/
     bool addHits_(Index i, const size_t text_pos, std::vector<Hit>& hits) const;
 
-    /// same as addHits_, but only follows the suffix chain until the spawn loses its prefix
-    bool addHitsSpawn_(Index i, const ACSpawn& spawn, const size_t text_pos, std::vector<Hit>& hits, const int current_spawn_depths) const;
+    /// same as addHits_, but only follows the suffix chain until the scout loses its prefix
+    bool addHitsScout_(Index i, const ACScout& scout, const size_t text_pos, std::vector<Hit>& hits, const int current_scout_depths) const;
 
     /// Starting at node @p i, find the child with label @p edge
     /// This requires an exact match, e.g. if @p edge is an 'X' it will only match to 'X' in the trie (=needles)
@@ -478,30 +478,30 @@ namespace OpenMS
     /// Note: This operates on the BFS trie (after compressTrie()), not the naive one.
     Index follow_(const Index i, const AA edge) const;
 
-    /// Advances @p spawn by consuming @p edge; same as follow_(), just for a spawn
-    /// Returns true if spawn is still alive, false otherwise
-    bool followSpawn_(ACSpawn& spawn, const AA edge, ACTrieState& state) const;
+    /// Advances @p scout by consuming @p edge; same as follow_(), just for a scout
+    /// Returns true if scout is still alive, false otherwise
+    bool followScout_(ACScout& scout, const AA edge, ACTrieState& state) const;
 
-    /// Same as follow_, but considers trying mismatches and AAA's if possible (by adding spawns to @p state)
-    /// @return The new tree node, where Master is at after consuming @p edge
-    Index stepMaster_(const Index i, const AA edge, ACTrieState& state) const;
+    /// Same as follow_, but considers trying mismatches and AAA's if possible (by adding scouts to @p state)
+    /// @return The new tree node, where Primary is at after consuming @p edge
+    Index stepPrimary_(const Index i, const AA edge, ACTrieState& state) const;
 
-    /// Same as follow_, but considers trying mismatches and AAA's if possible (by adding spawns to @p state)
-    /// @return true if spawn is still alive, false otherwise (i.e. did loose its prefix)
-    bool stepSpawn_(ACSpawn& spawn, ACTrieState& state) const;
+    /// Same as follow_, but considers trying mismatches and AAA's if possible (by adding scouts to @p state)
+    /// @return true if scout is still alive, false otherwise (i.e. did loose its prefix)
+    bool stepScout_(ACScout& scout, ACTrieState& state) const;
 
-    /// Create spawns from an AAA or MM, starting at trie node @p i, following edges in range @p fromAA to @p toAA
-    /// The number of AAA's/MM's left for the spawn must be passed (these numbers already reflect the original edge label)
-    void createSpawns_(const Index i, const AA fromAA, const AA toAA, ACTrieState& state, const uint32_t aaa_left, const uint32_t mm_left) const;
+    /// Create scouts from an AAA or MM, starting at trie node @p i, following edges in range @p fromAA to @p toAA
+    /// The number of AAA's/MM's left for the scout must be passed (these numbers already reflect the original edge label)
+    void createScouts_(const Index i, const AA fromAA, const AA toAA, ACTrieState& state, const uint32_t aaa_left, const uint32_t mm_left) const;
 
-    /// Create spawns from a spawn with an AAA or MM, using @p prototype as template, following edges in range @p fromAA to @p toAA
-    void createSubSpawns_(const ACSpawn& prototype, const AA fromAA, const AA toAA, ACTrieState& state) const;
+    /// Create scouts from a scout with an AAA or MM, using @p prototype as template, following edges in range @p fromAA to @p toAA
+    void createSubScouts_(const ACScout& prototype, const AA fromAA, const AA toAA, ACTrieState& state) const;
 
-    /// Same as createSpawns_, but instantiate all possible AA's except for those in the range from @p except_fromAA to @p except_toAA and the @p except_edge itself.
-    void createMMSpawns_(const Index i, const AA except_fromAA, const AA except_toAA, const AA except_edge, ACTrieState& state, const uint32_t aaa_left, const uint32_t mm_left) const;
+    /// Same as createScouts_, but instantiate all possible AA's except for those in the range from @p except_fromAA to @p except_toAA and the @p except_edge itself.
+    void createMMScouts_(const Index i, const AA except_fromAA, const AA except_toAA, const AA except_edge, ACTrieState& state, const uint32_t aaa_left, const uint32_t mm_left) const;
 
-    /// Same as createSubSpawns_, but instantiate all possible AA's except for those in the range from @p except_fromAA to @p except_toAA and the @p except_edge itself.
-    void createMMSubSpawns_(const ACSpawn& prototype, const AA except_fromAA, const AA except_toAA, const AA except_edge, ACTrieState& state) const;
+    /// Same as createSubScouts_, but instantiate all possible AA's except for those in the range from @p except_fromAA to @p except_toAA and the @p except_edge itself.
+    void createMMSubScouts_(const ACScout& prototype, const AA except_fromAA, const AA except_toAA, const AA except_edge, ACTrieState& state) const;
 
     /// During needle addition (naive trie), obtain the child with edge @p child_label from @p parent; if it does not exist, an invalid Index is returned
     Index findChildNaive_(Index parent, AA child_label);
@@ -515,9 +515,9 @@ namespace OpenMS
     uint32_t max_mm_ {0};       ///< maximum number of mismatches allowed
 
     /// maps a node to which needles end there (valid for both naive and BFS tree)
-    std::vector<std::vector<uint32_t>> umap_index2needles_ = { {} }; // one empty element to allow capacity doubling; note: sparse vector but still much faster and less memory than unordered_map
+    std::vector<std::vector<uint32_t>> vec_index2needles_ = { {} }; // one empty element to allow capacity doubling; note: sparse vector but still much faster and less memory than unordered_map
     /// maps the child nodes of a node for the naive tree; only needed during naive trie construction; storing children in the BFS trie modeled in the ACNodes directly
-    std::vector<std::vector<Index>> umap_index2children_naive_ = { {} }; // one empty element to allow capacity doubling
+    std::vector<std::vector<Index>> vec_index2children_naive_ = { {} }; // one empty element to allow capacity doubling
   };
 
 } // namespace OpenMS

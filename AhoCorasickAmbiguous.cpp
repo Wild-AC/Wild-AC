@@ -17,9 +17,9 @@
 namespace OpenMS
 {
   /**
-    @brief given an ambAA or the 'superAA' @p aa, return a range of AA's which need to be spawned.
+    @brief given an ambAA or the 'superAA' @p aaa, return a range of AA's which need to be explored.
   */
-  inline constexpr std::tuple<AA,AA> _getSpawnRange(const AA aa)
+  inline constexpr std::tuple<AA,AA> _ambiguitiesOf(const AA aaa)
   {
     static_assert(++AA('D') == AA('N'));  // must be neighbors
     static_assert(++AA('E') == AA('Q'));  // must be neighbors
@@ -30,8 +30,8 @@ namespace OpenMS
     static_assert(++AA('Z') == AA('X'));  // make sure the table is ordered as we expect
     static_assert(++AA('X') == AA('$'));  // make sure the table is ordered as we expect
     
-    // jump table:                    start of spawns 
-    //                                         end of spawns (including)
+    // jump table:                    start of Scouts 
+    //                                         end of Scouts (including)
     constexpr const AA jump[5][2] = {{AA('D'), AA('N')},  // B = D,N
                                      {AA('I'), AA('L')},  // J = I,L
                                      {AA('E'), AA('Q')},  // Z = E,Q
@@ -39,8 +39,8 @@ namespace OpenMS
                                      {AA('A'), AA('X')}}; // $ = A..X
     
     // which line of jump table do we need?
-    const auto line = (aa - AA('B'))();
-    assert(aa.isAmbiguous());
+    const auto line = (aaa - AA('B'))();
+    assert(aaa.isAmbiguous());
     return {jump[line][0], jump[line][1]};
   }
 
@@ -71,11 +71,11 @@ namespace OpenMS
     trie_[cn()].depth_and_hits.has_hit = 1;
     
     // remember a needle ends here
-    if (umap_index2needles_.size() <= cn()) // make sure there is enough space
+    if (vec_index2needles_.size() <= cn()) // make sure there is enough space
     { // increase to next power of 2
-      umap_index2needles_.resize(std::bit_ceil(cn() + 1)); // +1 since bit_ceil(x)^2 == x iff x is a power of 2 (i.e. no resize takes place)
+      vec_index2needles_.resize(std::bit_ceil(cn() + 1)); // +1 since bit_ceil(x)^2 == x iff x is a power of 2 (i.e. no resize takes place)
     }
-    umap_index2needles_[cn()].push_back(needle_count_);
+    vec_index2needles_[cn()].push_back(needle_count_);
     ++needle_count_;
   }
 
@@ -103,7 +103,7 @@ namespace OpenMS
     bfs_tree.reserve(trie_.size());
 
     // translate old naive node index to new node index in BFS
-    decltype(umap_index2needles_) bfs_index2_needles;
+    decltype(vec_index2needles_) bfs_index2_needles;
     bfs_index2_needles.resize(trie_.size());
 
     // points to the parent node for each node in the final BFS tree.
@@ -112,29 +112,32 @@ namespace OpenMS
     tmp_parents.reserve(trie_.size());
 
     // contains nodes in breadth first search order
-    std::queue<Index> bfs_q; 
+    std::queue<Index> bfs_q;
 
     // lambda for each pop operation on the queue
     auto bfs_op = [&bfs_q, &bfs_tree, &bfs_index2_needles, &tmp_parents, this](Index current_index)
-    {
-      auto bfs_index = bfs_tree.size();
-      // add current node to new trie
-      bfs_tree.push_back(trie_[current_index()]);
-      auto& bfs_node = bfs_tree.back();
-      auto& children = umap_index2children_naive_[current_index()];
-      bfs_node.nr_children = ACNode::ChildCountType(children.size());
-      std::sort(children.begin(), children.end(), // sort children by edge label (so they have the same order as in the bitset)
-                [&](const Index& a, const Index& b) { return trie_[a()].edge() < trie_[b()].edge(); }); 
-
-      for (const auto child : children)
       {
-        bfs_node.children_bitset.set(trie_[child()].edge()); // set child exists
-        bfs_q.push(child);
-        tmp_parents.emplace_back(Index::T(bfs_index)); // the parent will be added at index = tmp_tree.size()
-      }
+        auto bfs_index = bfs_tree.size();
+        // add current node to new trie
+        bfs_tree.push_back(trie_[current_index()]);
+        auto& bfs_node = bfs_tree.back();
+        if (current_index() < vec_index2children_naive_.size() && vec_index2children_naive_[current_index()].size() != 0)
+        {
+          auto& children = vec_index2children_naive_[current_index()];
+          bfs_node.nr_children = ACNode::ChildCountType(children.size());
+          std::sort(children.begin(), children.end(), // sort children by edge label (so they have the same order as in the bitset)
+            [&](const Index& a, const Index& b) { return trie_[a()].edge() < trie_[b()].edge(); });
 
-      bfs_index2_needles[bfs_index] = std::move(umap_index2needles_[current_index()]);
-    };
+          for (const auto child : children)
+          {
+            bfs_node.children_bitset.set(trie_[child()].edge()); // set child exists
+            bfs_q.push(child);
+            tmp_parents.emplace_back(Index::T(bfs_index)); // the parent will be added at index = tmp_tree.size()
+          }
+        }
+
+        bfs_index2_needles[bfs_index] = std::move(vec_index2needles_[current_index()]);
+      };
 
     // create root manually
     tmp_parents.emplace_back(0); // root has no parents (points to itself)
@@ -154,13 +157,13 @@ namespace OpenMS
 
     // switch to BFS trie
     trie_ = std::move(bfs_tree);
-    umap_index2needles_.swap(bfs_index2_needles);
+    vec_index2needles_.swap(bfs_index2_needles);
 
     // compute suffix links (could also be done while creating the trie, but it would make the code more complex)
     // .. and hit flag
     trie_[0].suffix = 0; // must point to itself
 
-    Index old_parent {0};
+    Index old_parent{ 0 };
     // start at depth = 2, since setting suffix links and has_hit for depth 1 is not needed (lvl 1 already points to root)
     for (size_t i = 1 + (size_t)trie_[0].nr_children; i < trie_.size(); ++i)
     {
@@ -168,7 +171,7 @@ namespace OpenMS
       trie_[i].suffix = follow_(trie_[parent()].suffix(), trie_[i].edge);
       trie_[i].depth_and_hits.has_hit |= trie_[trie_[i].suffix()].depth_and_hits.has_hit;
     }
-    umap_index2children_naive_.clear(); // not needed anymore
+    vec_index2children_naive_.clear(); // not needed anymore
   }
 
   size_t ACTrie::getNeedleCount() const
@@ -199,7 +202,7 @@ namespace OpenMS
   bool ACTrie::nextHits(ACTrieState& state) const
   {
     state.hits.clear();
-    assert(umap_index2children_naive_.empty()); // make sure compressTrie was called
+    assert(vec_index2children_naive_.empty()); // make sure compressTrie was called
     nextHitsNoClear_(state);
     return !state.hits.empty();
   }
@@ -207,7 +210,7 @@ namespace OpenMS
   void ACTrie::getAllHits(ACTrieState& state) const
   {
     state.hits.clear();
-    assert(umap_index2children_naive_.empty()); // make sure compressTrie was called
+    assert(vec_index2children_naive_.empty()); // make sure compressTrie was called
     while (nextHitsNoClear_(state)) {};
   }
 
@@ -216,15 +219,15 @@ namespace OpenMS
     std::vector<Hit>& hits = state.hits;
     for (AA aa = state.nextValidAA(); aa.isValid(); aa = state.nextValidAA())
     {
-      state.tree_pos = stepMaster_(state.tree_pos, aa, state);
-      // deal with spawns in queue: doing it now (instead of after the master ends) benefits from hot caches
-      // and a lot less memory (since only hits from current spawns are found)
-      while (!state.spawns.empty())
+      state.tree_pos = stepPrimary_(state.tree_pos, aa, state);
+      // deal with Scouts in queue: doing it now (instead of after the Primary ends) benefits from hot caches
+      // and a lot less memory (since only hits from current Scouts are found)
+      while (!state.scouts.empty())
       {
-        ACSpawn& sp = state.spawns.front();
-        // let spawn traverse the tree until it dies. This might add new spawns to the queue.
-        while (stepSpawn_(sp, state));
-        state.spawns.pop();
+        ACScout& sp = state.scouts.front();
+        // let scout traverse the tree until it dies. This might add new scouts to the queue.
+        while (stepScout_(sp, state));
+        state.scouts.pop();
       }
       if (addHits_(state.tree_pos, state.textPos(), hits))
       {
@@ -239,9 +242,9 @@ namespace OpenMS
 
   Index ACTrie::add_(const Index index, const AA label)
   {
-    if (umap_index2children_naive_.capacity() <= index())
+    if (vec_index2children_naive_.size() <= index())
     { // double...
-      umap_index2children_naive_.resize(umap_index2children_naive_.capacity() * 2);
+      vec_index2children_naive_.resize(vec_index2children_naive_.size() * 2);
     }
     Index ch = findChildNaive_(index, label);
     if (ch.isInvalid())
@@ -252,7 +255,7 @@ namespace OpenMS
       trie_.emplace_back(label, trie_[index()].depth_and_hits.depth + 1);
       // add child to parent
 
-      umap_index2children_naive_[index()].push_back(ch);
+      vec_index2children_naive_[index()].push_back(ch);
     }
     return ch;
   }
@@ -267,7 +270,7 @@ namespace OpenMS
       {
         const auto needle_length = trie_[i()].depth_and_hits.depth;
         const auto text_start = text_pos - needle_length;
-        for (const auto needle_idx : umap_index2needles_.at(i()))
+        for (const auto needle_idx : vec_index2needles_.at(i()))
         {
           hits.emplace_back(needle_idx, needle_length, Hit::T(text_start));
         }
@@ -284,7 +287,7 @@ namespace OpenMS
     return hits_before != hits.size();
   }
 
-  bool ACTrie::addHitsSpawn_(Index i, const ACSpawn& spawn, const size_t text_pos, std::vector<Hit>& hits, const int current_spawn_depths) const
+  bool ACTrie::addHitsScout_(Index i, const ACScout& scout, const size_t text_pos, std::vector<Hit>& hits, const int current_scout_depths) const
   {
     size_t hits_before = hits.size();
     // hits from current node; return true if going upstream has more hits..
@@ -293,12 +296,12 @@ namespace OpenMS
       {
         const auto needle_length = trie_[i()].depth_and_hits.depth;
         const auto text_start = text_pos - needle_length;
-        // we want the first AAA of the spawn to be part of the hit; otherwise that hit will be reported by shorter sub-spawns or the master
-        if (current_spawn_depths - needle_length >= spawn.max_prefix_loss_leftover) 
+        // we want the first AAA of the scout to be part of the hit; otherwise that hit will be reported by shorter sub-scouts or the Primary
+        if (current_scout_depths - needle_length >= scout.max_prefix_loss_leftover) 
         {
           return false;
         }
-        for (const auto needle_idx : umap_index2needles_.at(i()))
+        for (const auto needle_idx : vec_index2needles_.at(i()))
         {
           hits.emplace_back(needle_idx, needle_length, Hit::T(text_start));
         }
@@ -336,51 +339,51 @@ namespace OpenMS
     return follow_(suf, aa);
   }
 
-  bool ACTrie::followSpawn_(ACSpawn& spawn, const AA edge, ACTrieState& state) const
+  bool ACTrie::followScout_(ACScout& scout, const AA edge, ACTrieState& state) const
   {
-    // let spawn follow the original edge
-    Index j = follow_(spawn.tree_pos, edge);
+    // let scout follow the original edge
+    Index j = follow_(scout.tree_pos, edge);
     const int new_depth = int(trie_[j()].depth_and_hits.depth);
     // did we loose a prefix?              old-depth                         new depth
-    const int up_count = int(trie_[spawn.tree_pos()].depth_and_hits.depth) - new_depth + 1;
-    if (up_count >= spawn.max_prefix_loss_leftover)
-    { // spawn is dead because it lost its AAA/MM
+    const int up_count = int(trie_[scout.tree_pos()].depth_and_hits.depth) - new_depth + 1;
+    if (up_count >= scout.max_prefix_loss_leftover)
+    { // scout is dead because it lost its AAA/MM
       return false;
     }
     // update the prefix length
-    spawn.max_prefix_loss_leftover -= up_count;
-    spawn.tree_pos = j;
-    addHitsSpawn_(j, spawn, spawn.textPos(state), state.hits, new_depth);
+    scout.max_prefix_loss_leftover -= up_count;
+    scout.tree_pos = j;
+    addHitsScout_(j, scout, scout.textPos(state), state.hits, new_depth);
     return true;
   }
 
-  Index ACTrie::stepMaster_(const Index i, const AA edge, ACTrieState& state) const
+  Index ACTrie::stepPrimary_(const Index i, const AA edge, ACTrieState& state) const
   {
     const bool consider_ambAA = max_aaa_ != 0;
     const bool consider_MM = max_mm_ != 0;
     
     // AAA
     if (edge.isAmbiguous())
-    { // create AAA spawns?
+    { // create AAA scouts?
       AA from(edge), to(edge);
       if (consider_ambAA)
       { // first try AAA's (since edge is AAA)
-        std::tie(from, to) = _getSpawnRange(edge); // e.g. [D,N] for B; i.e. create two spawns; Master will follow 'B' (if exists in pattern; if not, it will end up in root)
-        createSpawns_(i, from, to, state, max_aaa_ - 1, max_mm_);
+        std::tie(from, to) = _ambiguitiesOf(edge); // e.g. [D,N] for B; i.e. create two scouts; Primary will follow 'B' (if exists in pattern; if not, it will end up in root)
+        createScouts_(i, from, to, state, max_aaa_ - 1, max_mm_);
       }
       // test all other AA's for mismatch
       if (consider_MM)
       { 
-        createMMSpawns_(i, from, to, edge, state, max_aaa_, max_mm_ - 1); // try a MM for all AA's other than [from...to]
+        createMMScouts_(i, from, to, edge, state, max_aaa_, max_mm_ - 1); // try a MM for all AA's other than [from...to]
       }
     }
     // edge is unambiguous:
     else if (consider_MM)
     { // try a MM for all AA's other than 'edge'
-      createMMSpawns_(i, edge, edge, edge, state, max_aaa_, max_mm_ - 1);
+      createMMScouts_(i, edge, edge, edge, state, max_aaa_, max_mm_ - 1);
     }
   
-    // Master continues with the AA, no matter what it was...
+    // Primary continues with the AA, no matter what it was...
     Index ch = findChildBFS_(i, edge);
 
     // has direct child (could also be an ambiguous AA - we don't care as long as a needle did contain that character)
@@ -399,49 +402,49 @@ namespace OpenMS
     return follow_(suf, edge);
   }
 
-  bool ACTrie::stepSpawn_(ACSpawn& spawn, ACTrieState& state) const
+  bool ACTrie::stepScout_(ACScout& scout, ACTrieState& state) const
   {
-    for (AA edge = spawn.nextValidAA(state); edge.isValid(); edge = spawn.nextValidAA(state))
+    for (AA edge = scout.nextValidAA(); edge.isValid(); edge = scout.nextValidAA())
     {
-      const bool consider_ambAA = spawn.max_aaa_leftover > 0;
-      const bool consider_MM = spawn.max_mm_leftover > 0;
+      const bool consider_ambAA = scout.max_aaa_leftover > 0;
+      const bool consider_MM = scout.max_mm_leftover > 0;
 
       // AAA
       if (edge.isAmbiguous())
-      { // create spawns from this spawn?
+      { // create scouts from this scout?
         AA from(edge), to(edge);
         if (consider_ambAA)
         { // first try AAA's (since edge is AAA)
-          std::tie(from, to) = _getSpawnRange(edge);
-          ACSpawn sp_temp = spawn;
+          std::tie(from, to) = _ambiguitiesOf(edge);
+          ACScout sp_temp = scout;
           --sp_temp.max_aaa_leftover;
-          createSubSpawns_(sp_temp, from, to, state);
+          createSubScouts_(sp_temp, from, to, state);
         }
         // test all other superAA's for mismatch (except for AAA range, and the original edge itself)
         if (consider_MM)
         {
-          ACSpawn sp_temp = spawn;
+          ACScout sp_temp = scout;
           --sp_temp.max_mm_leftover;
-          createMMSubSpawns_(sp_temp, from, to, edge, state);
+          createMMSubScouts_(sp_temp, from, to, edge, state);
         }
       }
       else if (consider_MM) // edge is unambiguous
       { // try a MM for all superAA's other than 'edge'
-        ACSpawn sp_temp = spawn;
+        ACScout sp_temp = scout;
         --sp_temp.max_mm_leftover;
-        createMMSubSpawns_(sp_temp, edge, edge, edge, state);
+        createMMSubScouts_(sp_temp, edge, edge, edge, state);
       }
 
-      // process the spawn itself
-      if (!followSpawn_(spawn, edge, state)) return false;
+      // process the scout itself
+      if (!followScout_(scout, edge, state)) return false;
     }
     return false; // end of query reached
   }
 
-  void ACTrie::createMMSpawns_(const Index i, const AA except_fromAA, const AA except_toAA, const AA except_edge, ACTrieState& state, const uint32_t aaa_left, const uint32_t mm_left) const
+  void ACTrie::createMMScouts_(const Index i, const AA except_fromAA, const AA except_toAA, const AA except_edge, ACTrieState& state, const uint32_t aaa_left, const uint32_t mm_left) const
   {
     // create super-AA range, i.e. including the ambiguous AA's, since a peptide could contain an 'X', which we would like to match
-    auto [from, to] = _getSpawnRange(AA('$'));
+    auto [from, to] = _ambiguitiesOf(AA('$'));
     for (AA mm_aa = from; mm_aa <= to; ++mm_aa)
     {
       if (mm_aa == except_fromAA)
@@ -449,19 +452,19 @@ namespace OpenMS
         mm_aa = except_toAA;
         continue;
       }
-      // ignore edge from spawn
+      // ignore edge from scout
       if (mm_aa == except_edge) 
       { 
         continue;
       }
-      createSpawns_(i, mm_aa, mm_aa, state, aaa_left, mm_left);
+      createScouts_(i, mm_aa, mm_aa, state, aaa_left, mm_left);
     }
   }
 
-  void ACTrie::createMMSubSpawns_(const ACSpawn& prototype, const AA except_fromAA, const AA except_toAA, const AA except_edge, ACTrieState& state) const
+  void ACTrie::createMMSubScouts_(const ACScout& prototype, const AA except_fromAA, const AA except_toAA, const AA except_edge, ACTrieState& state) const
   {
     // create super-AA range, i.e. including the ambiguous AA's, since a peptide could contain an 'X', which we would like to match
-    auto [from, to] = _getSpawnRange(AA('$'));
+    auto [from, to] = _ambiguitiesOf(AA('$'));
     for (AA mm_aa = from; mm_aa <= to; ++mm_aa)
     {
       if (mm_aa == except_fromAA)
@@ -469,49 +472,49 @@ namespace OpenMS
         mm_aa = except_toAA;
         continue;
       }
-      // ignore edge from spawn
+      // ignore edge from scout
       if (mm_aa == except_edge)
       {
         continue;
       }
-      createSubSpawns_(prototype, mm_aa, mm_aa, state);
+      createSubScouts_(prototype, mm_aa, mm_aa, state);
     }
   }
 
-  void ACTrie::createSpawns_(const Index i, const AA fromAA, const AA toAA, ACTrieState& state, const uint32_t aaa_left, const uint32_t mm_left) const
+  void ACTrie::createScouts_(const Index i, const AA fromAA, const AA toAA, ACTrieState& state, const uint32_t aaa_left, const uint32_t mm_left) const
   {
     for (AA aa = fromAA; aa <= toAA; ++aa)
     {
-      Index spawn_pos = follow_(i, aa); // call this using naive follow_(), which matches the exact char
-      if (spawn_pos() > 0) // not at root
+      Index scout_pos = follow_(i, aa); // call this using naive follow_(), which matches the exact char
+      if (scout_pos() > 0) // not at root
       {
-        const uint8_t depth = trie_[spawn_pos()].depth_and_hits.depth;
-        auto new_spawn = state.spawns.emplace(state.textPosIt(), // the master already points to the next AA, so spawn can start there
-                                               spawn_pos,
+        const uint8_t depth = trie_[scout_pos()].depth_and_hits.depth;
+        auto new_scout = state.scouts.emplace(state.textPosIt(), // the master already points to the next AA, so scout can start there
+                                               scout_pos,
                                                aaa_left,
                                                mm_left,
                                                depth);
         // we might have found a hit already: report it
-        addHits_(spawn_pos, new_spawn.textPos(state), state.hits);
+        addHits_(scout_pos, new_scout.textPos(state), state.hits);
       }
     }
   }
 
-  void ACTrie::createSubSpawns_(const ACSpawn& prototype, const AA fromAA, const AA toAA, ACTrieState& state) const
+  void ACTrie::createSubScouts_(const ACScout& prototype, const AA fromAA, const AA toAA, ACTrieState& state) const
   {
     for (AA aa = fromAA; aa <= toAA; ++aa)
     {
-      ACSpawn s(prototype);
-      if (followSpawn_(s, aa, state))
-      { // spawn survived following the edge
-        state.spawns.push(std::move(s));
+      ACScout s(prototype);
+      if (followScout_(s, aa, state))
+      { // scout survived following the edge
+        state.scouts.push(std::move(s));
       }
     }
   }
 
   Index ACTrie::findChildNaive_(Index parent, AA child_label)
   {
-    for (Index child : umap_index2children_naive_[parent()])  // only a 4byte type: copy it
+    for (Index child : vec_index2children_naive_[parent()])  // only a 4byte type: copy it
     {
       if (trie_[child.pos()].edge == child_label)
         return child;
@@ -551,9 +554,9 @@ namespace OpenMS
     query_ = haystack;
     it_q_ = &query_[0];
     tree_pos = 0;
-    while (!spawns.empty())
+    while (!scouts.empty())
     {
-      spawns.pop();
+      scouts.pop();
     }
   }
 
@@ -579,17 +582,17 @@ namespace OpenMS
     return OpenMS::nextValidAA(it_q_);
   }
 
-  ACSpawn::ACSpawn(const char* query_pos, Index tree_pos, uint8_t max_aa, uint8_t max_mm, uint8_t max_prefix_loss) :
+  ACScout::ACScout(const char* query_pos, Index tree_pos, uint8_t max_aa, uint8_t max_mm, uint8_t max_prefix_loss) :
       it_query(query_pos), tree_pos(tree_pos), max_aaa_leftover(max_aa), max_mm_leftover(max_mm), max_prefix_loss_leftover(max_prefix_loss)
   {
   }
 
-  size_t ACSpawn::textPos(const ACTrieState& state) const
+  size_t ACScout::textPos(const ACTrieState& state) const
   {
     return std::distance(&state.query_[0], it_query);
   }
 
-  AA ACSpawn::nextValidAA(const ACTrieState& state)
+  AA ACScout::nextValidAA()
   {
     return OpenMS::nextValidAA(it_query);
   }
