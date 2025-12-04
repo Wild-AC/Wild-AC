@@ -55,18 +55,14 @@ namespace OpenMS
   void ACTrie::addNeedle(const std::string& needle)
   {
     Index cn {0}; // start at root
-    for (auto c : needle) // OMS_CODING_TEST_EXCLUDE
+    for (char c : needle)
     {
       AA aa(c);
-      // make sure invalid chars raise an exception
-      if (aa.isValidForPeptide())
-      {
-        cn = add_(cn, aa);
-      }
-      else
-      {
+      if (!aa.isValidForPeptide())
+      { // make sure invalid chars raise an exception
         throw std::string("Invalid amino acid");
       }
+      cn = add_(cn, aa);
     }
     // add hit to last node
     trie_[cn()].depth_and_hits.has_hit = 1;
@@ -211,6 +207,7 @@ namespace OpenMS
     }
     printf("ACTrie::compressTrie(): created BFS trie with %zu nodes (path compression saved %zu suffix links)\n", trie_.size(), path_compression_count);
     vec_index2children_naive_.clear(); // not needed anymore
+    vec_index2children_naive_.shrink_to_fit();
   }
 
   size_t ACTrie::getNeedleCount() const

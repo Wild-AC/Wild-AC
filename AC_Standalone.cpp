@@ -122,7 +122,10 @@ struct PeptideHitsStats
 void search(const std::vector<string>& peptides, OpenMS::ACTrie& trie, OpenMS::ACTrieState& state, const string& prot, PeptideHitsStats& func_threads)
 {
   state.setQuery(prot);
-  trie.getAllHits(state);
+  while (trie.nextHits(state))
+  {
+    func_threads.total_peptides += state.hits.size();
+  };
   /**
   /for (auto h : state.hits)
   {
@@ -224,9 +227,11 @@ int main(int argc, char** argv)
     // join results
     #pragma omp critical(PeptideIndexer_joinAC)
     {
+      ac_trie.getAllHits(ac_state); // clear any remaining hits
       stats.merge(stats_threads);
     } 
   } // end omp parallel
+
 
   auto search_time = timer.elapsed();
   auto total_time_elapsed = total_time.elapsed();
