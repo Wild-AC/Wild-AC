@@ -52,6 +52,9 @@ namespace OpenMS
 
   ACTrie::~ACTrie() = default;
 
+
+  std::array<size_t, 50> depth_count_;
+
   void ACTrie::addNeedle(const std::string& needle)
   {
     Index cn {0}; // start at root
@@ -242,13 +245,21 @@ namespace OpenMS
     nextHitsNoClear_(state);
     return !state.hits.empty();
   }
+
   size_t max_scouts_in_queue = 0;
+  size_t total_aaa_chars = 0;
+
   void ACTrie::getAllHits(ACTrieState& state) const
   {
     state.hits.clear();
     assert(vec_index2children_naive_.empty()); // make sure compressTrie was called
     while (nextHitsNoClear_(state)) {};
     std::cout << "Max scouts in queue during search: " << max_scouts_in_queue << "\n";
+    std::cout << "total chars: " << total_aaa_chars << "\n\n\n";
+
+    for (int i = 0; i < depth_count_.size(); ++i) {
+      std::cout << i << "  -- " << depth_count_[i] << '\n';
+    }
   }
 
 
@@ -257,6 +268,11 @@ namespace OpenMS
     std::vector<Hit>& hits = state.hits;
     for (AA aa = state.nextValidAA(); aa.isValid(); aa = state.nextValidAA())
     {
+      if (aa.isAmbiguous())
+      {
+        total_aaa_chars++;
+      }
+
       state.tree_pos = stepPrimary_(state.tree_pos, aa, state);
       // deal with Scouts in queue: doing it now (instead of after the Primary ends) benefits from hot caches
       // and a lot less memory (since only hits from current Scouts are found)
@@ -312,18 +328,22 @@ namespace OpenMS
         for (const auto needle_idx : vec_index2needles_.at(i()))
         {
           hits.emplace_back(needle_idx, needle_length, Hit::T(text_start));
-        }
+        } 
+        //hits.emplace_back(0, needle_length, Hit::T(text_start));
         return true;
       }
+      
       return false;
     };
 
     // follow chain of suffix nodes until a node does not have hits anymore
+    bool r = false;
     while (collect())
     {
+      r = true;
       i = trie_[i()].suffix;
     }
-    return hits_before != hits.size();
+    return r;
   }
 
   bool ACTrie::addHitsScout_(Index i, const ACScout& scout, const size_t text_pos, std::vector<Hit>& hits, const int current_scout_depths) const
@@ -343,18 +363,21 @@ namespace OpenMS
         for (const auto needle_idx : vec_index2needles_.at(i()))
         {
           hits.emplace_back(needle_idx, needle_length, Hit::T(text_start));
-        }
+        } 
+        //hits.emplace_back(0, needle_length, Hit::T(text_start));
         return true;
       }
       return false;
     };
 
+    bool r = false;
     // follow chain of suffix nodes until a node does not have hits anymore
     while (collect())
     {
+      r = true;
       i = trie_[i()].suffix;
     }
-    return hits_before != hits.size();
+    return r;
   }
   
   Index ACTrie::follow_(const Index i, const AA aa) const
@@ -363,12 +386,14 @@ namespace OpenMS
     // has direct child (could also be an ambiguous AA - we don't care as long as a needle did contain that character)
     if (ch.isValid())
     {
+      //depth_count_[trie_[ch()].depth_and_hits.depth]++;
       return ch;
     }
 
     // no direct child; are we at root?
     if (i.pos() == 0)
     {
+      //depth_count_[0]++;
       return 0;
     }
       
@@ -406,6 +431,7 @@ namespace OpenMS
     if (edge.isAmbiguous())
     { // create AAA scouts?
       AA from(edge), to(edge);
+      depth_count_[trie_[i()].depth_and_hits.depth]++;
       if (consider_ambAA)
       { // first try AAA's (since edge is AAA)
         std::tie(from, to) = _ambiguitiesOf(edge); // e.g. [D,N] for B; i.e. create two scouts; Primary will follow 'B' (if exists in pattern; if not, it will end up in root)

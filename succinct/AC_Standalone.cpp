@@ -1,7 +1,3 @@
-// AC_Standalone.cpp : This file contains the 'main' function. Program execution begins and ends there.
-//
-
-
 #include <chrono>   // for timing
 #include <iostream>
 #include <fstream> // for ifstream
@@ -27,10 +23,10 @@
 using namespace std;
 
 // a very naive function to read a FASTA file
-vector<string> readFASTA(const string& filename)
+vector<std::pair<string, string>> readFASTA(const string& filename)
 {
-  vector<string> sequences;
-  string line, sequence;
+  vector<std::pair<string, string>> sequences;
+  string line, sequence, header;
   ifstream file(filename);
 
   if (!file.is_open()) {
@@ -38,11 +34,13 @@ vector<string> readFASTA(const string& filename)
     return sequences;
   }
   while (getline(file, line)) {
-    if (line.empty() || line[0] == '>') { // skip header lines
+    if (line.empty()) continue;
+    if (line[0] == '>') { // skip header lines
       if (!sequence.empty()) {
-        sequences.push_back(sequence);
+        sequences.push_back({header, sequence});
         sequence.clear();
       }
+      header = line.substr(1); // store header without '>'
     }
     else {
       if (*line.rbegin() == '\r') line.pop_back(); // Linux keeps \r at the end of lines for FASTA files with Windows' \n\r; remove it
@@ -51,7 +49,7 @@ vector<string> readFASTA(const string& filename)
   }
 
   if (!sequence.empty()) { // add the last sequence
-    sequences.push_back(sequence);
+    sequences.push_back({ header, sequence });
   }
   return sequences;
 }
@@ -119,27 +117,31 @@ struct PeptideHitsStats
 };
 
 
-void search(const std::vector<string>& peptides, OpenMS::ACTrie& trie, OpenMS::ACTrieState& state, const string& prot, PeptideHitsStats& func_threads)
+void search(const auto& peptides, OpenMS::ACTrie& trie, OpenMS::ACTrieState& state, const string& prot, const string& protname, PeptideHitsStats& func_threads, std::ostream* print)
 {
   state.setQuery(prot);
   while (trie.nextHits(state))
   {
     func_threads.total_peptides += state.hits.size();
+    
+    if (print)
+    {
+      for (auto h : state.hits)
+      { // here you could do something with the hit, e.g., store it in a vector or print it
+        //*print << "Found needle #" << h.needle_index << "(" << peptides[h.needle_index] << ") at pos " << h.query_pos << " in protein " << prot << "\n";
+        *print << peptides[h.needle_index].second << '\t' << protname << " at pos " << h.query_pos << '\n';
+      }
+    }
+    
   };
-  /**
-  /for (auto h : state.hits)
-  {
-    std::cout << "Found needle #" << h.needle_index << "(" << peptides[h.needle_index] << ") at pos " << h.query_pos << " in protein " << prot << "\n";
-    // here you could do something with the hit, e.g., store it in a vector or print it
-  }
-  **/
+
   func_threads.total_peptides += state.hits.size();
 }
 
 int main(int argc, char** argv)
 {
   if (argc < 3) {
-    std::cerr << "Usage: " << argv[0] << " </path/to/proteinDB.fasta> </path/to/peptides.fasta> [<nr_threads>] [<aaa_max>=0] [<mm_max>=0]\n";
+    std::cerr << "Usage: " << argv[0] << " </path/to/proteinDB.fasta> </path/to/peptides.fasta> [<nr_threads>] [<aaa_max>=0] [<mm_max>=0] [outfile results]\n";
     return 1;
   }
   string fasta_proteins = argv[1];
@@ -148,7 +150,17 @@ int main(int argc, char** argv)
   int aaa_max = argc >= 5 ? atoi(argv[4]) : 0;  // maximum number of ambiguous amino acids allowed in a hit
   int mm_max = argc >= 6 ? atoi(argv[5]) : 0;  // maximum number of mismatches allowed in a hit
 
-  
+  std::ofstream* output = nullptr;
+  if (argc == 7)
+  {
+    output = new std::ofstream(argv[6]);
+    if (!output->is_open())
+    {
+      std::cerr << "Could not open output file " << argv[6] << "\n";
+      return 1;
+    }
+  }
+
   Timer total_time;
 
   Timer load_time;
@@ -163,11 +175,11 @@ int main(int argc, char** argv)
 
   for (const auto& peptide : peptides) 
   {
-    if (peptide.find('X') != std::string::npos)
+    if (peptide.second.find('X') != std::string::npos)
     {
       peptide_has_X = true; // if any peptide has an 'X', we cannot split proteins at 'X'
     }
-    ac_trie.addNeedle(peptide);
+    ac_trie.addNeedle(peptide.second);
   }
   std::cout << "Ambiguous peptides detected? " << (peptide_has_X ? "YES\n" : "NO\n");
   ac_trie.compressTrie();
@@ -176,9 +188,10 @@ int main(int argc, char** argv)
   std::cout << "Constructed ACTrie with " << ac_trie.getNeedleCount() << " needles in " << construct_time << " seconds.\n";
 
   timer.reset();
-  const std::string jumpX(aaa_max + mm_max + 1, 'X'); // jump over stretches of 'X' which cost a lot of time; +1 because AXXA is a valid hit for aaa_max == 2 (cannot split it)
+  const std::string jumpX(aaa_max + mm_max + 100, 'X'); // jump over stretches of 'X' which cost a lot of time; +1 because AXXA is a valid hit for aaa_max == 2 (cannot split it)
 
   int prot_count = proteins.size();
+  int DB_AA_count = 0;
   PeptideHitsStats stats;
   omp_set_num_threads(nr_threads); // set number of threads for OpenMP
   #pragma omp parallel
@@ -191,36 +204,37 @@ int main(int argc, char** argv)
     for (int i = 0; i < prot_count; ++i)
     {
       const auto& prot_seq = proteins[i];
+      DB_AA_count += prot_seq.second.size();
 
       // check if there are stretches of 'X' in the protein, but not in the peptide
       //if (0) // !peptide_has_X && prot_seq.find('X') != string::npos)  // skip this for now; complicates comparison
-      if (size_t offset; !peptide_has_X && (offset = prot_seq.find('X')) != string::npos)
+      if (size_t offset; !peptide_has_X && (offset = prot_seq.second.find('X')) != string::npos)
       {
         --offset; // re-find the first 'X'
         //std::cout << jumpX << " in protein " << proteins[i] << "?\n";
           // create chunks of the protein (splitting it at stretches of 'X..X') and feed them to AC one by one
         size_t start = 0;
-        while ((offset = prot_seq.find(jumpX, offset + 1)) != std::string::npos)
+        while ((offset = prot_seq.second.find(jumpX, offset + 1)) != std::string::npos)
         {
           //std::cout << "found X..X at " << start << "..." << offset << '\n';
           //std::cout << "substr: " << start << "..." << offset + jumpX.size() - start << "\n";
-          search(peptides, ac_trie, ac_state, prot_seq.substr(start, offset + jumpX.size() - start - 1), stats_threads);
+          search(peptides, ac_trie, ac_state, prot_seq.second.substr(start, offset + jumpX.size() - start - 1), prot_seq.first, stats_threads, output);
           // skip ahead while we encounter more X...
-          while (offset + jumpX.size() < prot_seq.size() && prot_seq[offset + jumpX.size()] == 'X') ++offset;
+          while (offset + jumpX.size() < prot_seq.second.size() && prot_seq.second[offset + jumpX.size()] == 'X') ++offset;
           start = offset + 1;
           //std::cout << "  new start: " << start << "\n";
         }
         // last chunk
-        if (start < prot_seq.size())
+        if (start < prot_seq.second.size())
         {
           //std::cout << "found X..X at " << start << "..." << offset << '\n';
           //std::cout << "substr: " << start << "..." << offset + jumpX.size() - start << "\n";
-          search(peptides, ac_trie, ac_state, prot_seq.substr(start), stats_threads);
+          search(peptides, ac_trie, ac_state, prot_seq.second.substr(start), prot_seq.first, stats_threads, output);
         }
       }
       else // search the whole protein at once
       {
-        search(peptides, ac_trie, ac_state, prot_seq, stats_threads);
+        search(peptides, ac_trie, ac_state, prot_seq.second, prot_seq.first, stats_threads, output);
       }
     } // end parallel FOR
 
@@ -237,6 +251,7 @@ int main(int argc, char** argv)
   auto total_time_elapsed = total_time.elapsed();
   std::cout << "Found " << stats.total_peptides << " peptides in " << prot_count << " proteins in " << search_time << " seconds (total time:" << total_time_elapsed << ").\n";
   std::cout << "Average time per hit: " << (search_time / stats.total_peptides) * 1000.0 << " ms\n";
+  std::cout << "Average time per traversed Text-AA: " << (search_time / DB_AA_count) * 1e6 << " ns\n";
   std::cout << "# of hits: " << stats.total_peptides << "\n";
   
   // 
