@@ -258,7 +258,7 @@ namespace OpenMS
     std::cout << "total chars: " << total_aaa_chars << "\n\n\n";
 
     for (int i = 0; i < depth_count_.size(); ++i) {
-      std::cout << i << "  -- " << depth_count_[i] << '\n';
+    //  std::cout << i << "  -- " << depth_count_[i] << '\n';
     }
   }
 
@@ -284,8 +284,9 @@ namespace OpenMS
         state.scouts.pop();
         max_scouts_in_queue = std::max(max_scouts_in_queue, state.scouts.size());
       }
-      if (addHits_(state.tree_pos, state.textPos(), hits))
+      if (addHits_(state.tree_pos, state.textPos(), hits, state.textPosIt()))
       {
+        std::cout << " <-- primary hits\n";
         return true;
       };
     }
@@ -316,7 +317,7 @@ namespace OpenMS
   }
 
 
-  bool ACTrie::addHits_(Index i, const size_t text_pos, std::vector<Hit>& hits) const
+  bool ACTrie::addHits_(Index i, const size_t text_pos, std::vector<Hit>& hits, const char* textpos) const
   {
     size_t hits_before = hits.size();
     // hits from current node; return true if going upstream has more hits..
@@ -328,6 +329,7 @@ namespace OpenMS
         for (const auto needle_idx : vec_index2needles_.at(i()))
         {
           hits.emplace_back(needle_idx, needle_length, Hit::T(text_start));
+          std::cout << "Primary found hit for needle " << std::string(textpos - needle_length, textpos) << " at text pos " << text_start << "\n";
         } 
         //hits.emplace_back(0, needle_length, Hit::T(text_start));
         return true;
@@ -363,6 +365,7 @@ namespace OpenMS
         for (const auto needle_idx : vec_index2needles_.at(i()))
         {
           hits.emplace_back(needle_idx, needle_length, Hit::T(text_start));
+          std::cout << "Scout found hit for needle " << std::string(scout.it_query - needle_length, scout.it_query) << " at text pos " << text_start << "\n";
         } 
         //hits.emplace_back(0, needle_length, Hit::T(text_start));
         return true;
@@ -412,6 +415,8 @@ namespace OpenMS
     const int up_count = int(trie_[scout.tree_pos()].depth_and_hits.depth) - new_depth + 1;
     if (up_count >= scout.max_prefix_loss_leftover)
     { // scout is dead because it lost its AAA/MM
+      std::cout << "Scout dies following edge " << AAtoChar[edge()] << " from node " << scout.tree_pos() << " to node " << j() << " (lost prefix of " << up_count << " >= "
+        << int(scout.max_prefix_loss_leftover) << ")\n";
       return false;
     }
     // update the prefix length
@@ -561,7 +566,8 @@ namespace OpenMS
                                                mm_left,
                                                depth);
         // we might have found a hit already: report it
-        addHits_(scout_pos, new_scout.textPos(state), state.hits);
+        // TODO: this should be addHitsScout_???
+        if (addHits_(scout_pos, new_scout.textPos(state), state.hits, state.textPosIt())) std::cout << " <-- scout hits\n";
       }
     }
   }

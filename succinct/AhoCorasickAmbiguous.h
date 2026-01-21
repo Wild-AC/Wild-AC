@@ -467,7 +467,7 @@ namespace OpenMS
       @param[out] hits Result vector which will be expanded with hits (if any)
       @return true if hits were found
     **/
-    bool addHits_(Index i, const size_t text_pos, std::vector<Hit>& hits) const;
+    bool addHits_(Index i, const size_t text_pos, std::vector<Hit>& hits, const char* textpos) const;
 
     /// same as addHits_, but only follows the suffix chain until the scout loses its prefix
     bool addHitsScout_(Index i, const ACScout& scout, const size_t text_pos, std::vector<Hit>& hits, const int current_scout_depths) const;
