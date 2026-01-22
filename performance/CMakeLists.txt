@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.15)
 
-project(AC_Didactic
+project(AC_Performance
     VERSION 1.0
     LANGUAGES CXX
 )
@@ -24,6 +24,10 @@ set(CMAKE_CONFIGURATION_TYPES
 if (NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
+## required default vars for new config 'RelWithDbgOpt'
+set(CMAKE_CXX_FLAGS_RELWITHDBGOPT "${CMAKE_CXX_FLAGS_RELEASE}")
+set(CMAKE_EXE_LINKER_FLAGS_RELWITHDBGOPT "${CMAKE_EXE_LINKER_FLAGS_RELEASE}")
+
 
 
 # ------------------------------------------------------------------

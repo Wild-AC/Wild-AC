@@ -99,28 +99,12 @@ namespace AC
       node.has_hit |= trie_[node.suffix()].has_hit;
     }
 
-    /**
-    auto printTrie = [&]() {
-      int prev_depth = 0;
-      for (size_t i = 0; i < trie_.size(); ++i)
-      {
-        if (prev_depth != (int)trie_[i].depth)
-        {
-          prev_depth = (int)trie_[i].depth;
-          std::cout << " ***\n";
-        }
-        std::cout << "node " << i << " (edge " << trie_[i].edge.toChar() << ", depth " << (int)trie_[i].depth << ", hit "
-                  << (int)trie_[i].has_hit << ", suffix " << trie_[i].suffix() << ", first child " << (int)trie_[i].first_child()
-                  << '\n';
-      }
-    };
-    */
+    std::cout << "\nBuild trie with " << trie_.size() << " nodes and " << needles.size() << " needles.\n";
   }
 
   bool ACTrie::nextHits(ACTrieState& state) const
   {
     state.hits.clear();
-    std::vector<Hit>& hits = state.hits;
     for (AA aa = state.nextValidAA(); aa.isValid(); aa = state.nextValidAA())
     {
       state.tree_pos = stepPrimary_(state.tree_pos, aa, state);
@@ -133,12 +117,12 @@ namespace AC
         while (stepScout_(sp, state));
         state.scouts.pop();
       }
-      if (addHits_(state.tree_pos, state.textPos(), hits))
+      if (addHits_(state.tree_pos, state.textPos(), state.hits))
       {
         return true;
       };
     }
-    return false;
+    return !state.hits.empty();
   }
 
   Index ACTrie::addNode_(const Index index, const AA label)
@@ -319,7 +303,7 @@ namespace AC
                                                depth);
         // we might have found a hit already: report it
         addHits_(scout_pos, new_scout.textPos(state), state.hits);
-        std::cout << "Created scout at node " << scout_pos() << " following edge " << AAtoChar[aa()] << "\n";
+        std::cout << "Created scout following edge " << AAtoChar[aa()] << " from node " << i() << "to node " << scout_pos() << "\n";
       }
       else
       {

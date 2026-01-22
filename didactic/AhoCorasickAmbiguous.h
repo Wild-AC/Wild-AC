@@ -76,7 +76,7 @@ namespace AC
 
   /// Represents a needle found in the haystack (query) at position @p query_pos
   struct Hit {
-    std::string_view needle;
+    std::string needle;
     uint32_t query_pos;
   };
 
