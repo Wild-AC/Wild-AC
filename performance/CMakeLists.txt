@@ -72,5 +72,25 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
             -fno-omit-frame-pointer
         >
     )
-
 endif()
+
+# ------------------------------------------------------------------
+# Unit Test
+# ------------------------------------------------------------------
+enable_testing()
+add_executable(AhoCorasickAmbiguous_test
+    test/doctest.h
+    test/AhoCorasickAmbiguous_test.cpp
+    AhoCorasickAmbiguous.cpp
+    AhoCorasickAmbiguous.h
+)
+
+target_compile_features(AhoCorasickAmbiguous_test
+    PRIVATE cxx_std_20
+)
+
+target_link_libraries(AhoCorasickAmbiguous_test
+    PRIVATE OpenMP::OpenMP_CXX
+)
+
+add_test(NAME AhoCorasickAmbiguous_test COMMAND AhoCorasickAmbiguous_test)

@@ -7,7 +7,7 @@
 #include <tuple>
 #include <vector>
 
-// Support for Hit comparison in doctest
+// Support for Hit comparison
 namespace AC {
   bool operator==(const AC::Hit& a, const AC::Hit& b) noexcept
   {
@@ -45,7 +45,7 @@ TEST_CASE("valid construction and size")
 {
   const std::vector<std::string> needles {"A", "BC"};
   AC::ACTrie trie(needles, 0);
-  CHECK(trie.size() >= 3);
+  CHECK(trie.size() == 4);
 }
 
 TEST_CASE("invalid peptide throws")
@@ -64,16 +64,6 @@ TEST_CASE("overlapping exact hits")
     AC::Hit{"AAA", 0}, AC::Hit{"AAA", 1}
   };
   
-  CHECK(sortHits(hits) == sortHits(expected));
-}
-
-TEST_CASE("positions include skipped invalid chars")
-{
-  const std::vector<std::string> needles {"AB"};
-  const auto hits = runSearch(needles, "A*B", 0);
-  
-  // '*' is skipped as invalid, but positions are reported against the raw string
-  std::vector<AC::Hit> expected = { AC::Hit{"AB", 1} };
   CHECK(sortHits(hits) == sortHits(expected));
 }
 
@@ -97,11 +87,14 @@ TEST_CASE("ambiguous B expands to D/N")
 
 TEST_CASE("ambiguous X spans A..V")
 {
-  const std::vector<std::string> needles {"AC"};
-  const auto hits = runSearch(needles, "XC", 1);
-  
-  std::vector<AC::Hit> expected = { AC::Hit{"AC", 0} };
-  CHECK(sortHits(hits) == sortHits(expected));
+  AC::forAAInRange('A', 'V', [&](char aa)
+    {
+      const std::vector<std::string> needles{ std::string("A") + aa + "C" };
+      const auto hits = runSearch(needles, "AXC", 1);
+
+      std::vector<AC::Hit> expected = { AC::Hit{std::string("A") + aa + "C", 0} };
+      CHECK(sortHits(hits) == sortHits(expected));
+    });
 }
 
 TEST_CASE("super mismatch $ matches anything")
@@ -129,4 +122,30 @@ TEST_CASE("ambiguity budget exhaustion")
     std::vector<AC::Hit> expected = { AC::Hit{"DE", 0} };
     CHECK(sortHits(hits) == sortHits(expected));
   }
+}
+
+TEST_CASE("complex example")
+{
+  const std::vector<std::string> needles{ "NQ", "ENQ", "ADQ", "ANQ"};
+  const auto hits = runSearch(needles, "ABZNQ", 2);
+
+  std::vector<AC::Hit> expected = {
+    AC::Hit{"NQ", 1},  // scout
+    AC::Hit{"ENQ", 2}, // scout
+    AC::Hit{"ADQ", 0}, // scout
+    AC::Hit{"ANQ", 0}, // scout
+    AC::Hit{"NQ", 3}   // primary
+  };
+
+  CHECK(sortHits(hits) == sortHits(expected));
+}
+
+TEST_CASE("positions include skipped invalid chars")
+{
+  const std::vector<std::string> needles{ "AB" };
+  const auto hits = runSearch(needles, "A*B", 0);
+
+  // '*' is skipped as invalid, but positions are reported against the raw string
+  std::vector<AC::Hit> expected = { AC::Hit{"AB", 1} };
+  CHECK(sortHits(hits) == sortHits(expected));
 }

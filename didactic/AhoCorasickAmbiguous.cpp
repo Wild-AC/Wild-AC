@@ -140,7 +140,7 @@ namespace AC
       for (const auto needle_str : node.needles)
       {
         hits.emplace_back(needle_str, text_start);
-        std::cout << "Primary found: " << needle_str << " at pos " << text_start << "\n";
+        std::cout << "Hit found (primary): " << needle_str << " at pos " << text_start << "\n";
       }
       return true;
     };
@@ -171,7 +171,7 @@ namespace AC
       for (const auto needle_str : node.needles)
       {
         hits.emplace_back(needle_str, text_start);
-        std::cout << "Scout found: " << needle_str << " at pos " << text_start << "\n";
+        std::cout << "Hit found (Scout): " << needle_str << " at pos " << text_start << "\n";
       }
       return true;
     };
@@ -297,13 +297,13 @@ namespace AC
 
   void ACTrie::createSubScouts_(const ACScout& prototype, const char fromAA, const char toAA, ACTrieState& state) const
   {
-    forAAInRange(fromAA, toAA, [&](char aa)
+    forAAInRange(fromAA, toAA, [&](const char aa)
     {
       ACScout s(prototype);
       if (followScout_(s, aa, state))
       {
+        std::cout << "Created sub-scout following edge " << aa << " from node " << prototype.tree_pos() << "to node " << s.tree_pos() << "\n";
         state.scouts.push(std::move(s));
-        std::cout << "Created sub-scout at node " << s.tree_pos() << " following edge " << aa << "\n";
       }
       else
       {
