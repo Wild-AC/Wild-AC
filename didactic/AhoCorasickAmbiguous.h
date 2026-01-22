@@ -7,8 +7,6 @@
 // --------------------------------------------------------------------------
 
 #pragma once
-
-#include <cassert>
 #include <limits>
 #include <queue>
 #include <string>
@@ -80,86 +78,31 @@ namespace AC
     uint32_t query_pos;
   };
 
-  /// An AminoAcid, which supports construction from char and has convenience functions such as
-  /// isAmbiguous() or isValid()
-  struct AA
+  /// Helper functions for char-based amino acid checks
+  
+  /// Convert char to internal AA index (0-27), returns 27 ('?') for invalid
+  inline constexpr uint8_t charToAAIndex(char c)
   {
-    /// Default C'tor; creates an invalid AA
-    constexpr AA() : aa_(AA('?').aa_)
-    {
-    }
-    
-    /// C'tor from char; any char A-Z or a-z yields a valid AA.
-    /// '$' is a special AA, which should only be used when modeling mismatches.
-    /// All other chars produce an invalid AA ('?')
-    constexpr explicit AA(const char c) : aa_(CharToAA[(unsigned char)c])
-    {
-    }
+    return CharToAA[static_cast<unsigned char>(c)];
+  }
 
-    /// yields the internal 8bit representation
-    constexpr uint8_t operator()() const
-    {
-      return aa_;
-    }
+  /// is AA a 'B', 'J', 'Z', 'X', or '$' ?
+  inline constexpr bool isAmbiguous(char c)
+  {
+    return charToAAIndex(c) >= charToAAIndex('B');
+  }
+  
+  /// is AA a letter or '$' ?
+  inline constexpr bool isValid(char c)
+  {
+    return charToAAIndex(c) != charToAAIndex('?');
+  }
 
-    /// equality operator
-    constexpr bool operator==(const AA other) const
-    {
-      return aa_ == other.aa_;
-    }
-
-    /// less-or-equal operator
-    constexpr bool operator<=(const AA other) const
-    {
-      return aa_ <= other.aa_;
-    }
-
-    /// is AA a 'B', 'J', 'Z', 'X', or '$' ?
-    constexpr bool isAmbiguous() const
-    {
-      return aa_ >= AA('B').aa_;
-    }
-    
-    /// is AA a letter or '$' ?
-    constexpr bool isValid() const
-    {
-      return aa_ != AA('?').aa_;
-    }
-
-    /// is the AA a letter, i.e. A-Z or a-z?
-    constexpr bool isValidForPeptide() const
-    {
-      return aa_ <= AA('X').aa_; // '$' or '?'
-    }
-
-    /// Pre-increment operator (advance to next AA)
-    constexpr AA& operator++()
-    {
-      ++aa_;
-      assert(aa_ <= AA('?').aa_); // make sure we don't overflow
-      return *this;
-    }
-
-    /// Post-increment operator (advance to next AA)
-    constexpr AA operator++(int)
-    {
-      AA r(*this);
-      ++aa_;
-      assert(aa_ <= AA('?').aa_); // make sure we don't overflow
-      return r;
-    }
-
-    /// Decrement operator
-    constexpr AA operator-(const AA rhs) const
-    {
-      AA r(*this);
-      r.aa_ -= rhs.aa_;
-      return r;
-    }
-
-  private:
-    uint8_t aa_; ///< internal representation as 1-byte integer
-  };
+  /// is the AA a letter, i.e. A-Z or a-z?
+  inline constexpr bool isValidForPeptide(char c)
+  {
+    return charToAAIndex(c) <= charToAAIndex('X'); // exclude '$' and '?'
+  }
 
   /// An index with 32-bit representing the location of a node
   /// Allows to model invalid indices, see isValid().
@@ -174,22 +117,13 @@ namespace AC
     constexpr Index(T val) : i_(val) {};
 
     /// is this Index valid, i.e. an actual index into a vector?
-    constexpr bool isValid() const
-    {
-      return i_ != std::numeric_limits<T>::max();
-    }
+    constexpr bool isValid() const { return i_ != std::numeric_limits<T>::max(); }
 
     /// convert to a number (might be invalid, check with .isValid() first)
-    constexpr T operator()() const
-    {
-      return i_;
-    }
+    constexpr T operator()() const { return i_; }
 
     /// equality operator
-    constexpr bool operator==(const Index other) const
-    {
-      return i_ == other.i_;
-    }
+    constexpr bool operator==(const Index other) const { return i_ == other.i_; }
   private:
     T i_ = std::numeric_limits<T>::max(); ///< internal number representation; invalid state by default
   };
@@ -201,12 +135,12 @@ namespace AC
     ACNode() {};
 
     /// C'tor from @p parent index, an edge @p label (from parent to this node) and a @p depth in the tree
-    ACNode(const Index parent, const AA label, const uint8_t depth) : parent(parent), edge(label), depth(depth) {}
+    ACNode(const Index parent, const char label, const uint8_t depth) : parent(parent), edge(label), depth(depth) {}
 
     Index parent {0};        ///< which node is our parent?
     std::vector<Index> children; ///< which nodes are our children?
     Index suffix {0};        ///< which node is our suffix?
-    AA edge {0};             ///< what is the edge label (from parent to this node)
+    char edge {'?'};         ///< what is the edge label (from parent to this node)
     bool has_hit {false};    ///< does a pattern end exactly at this node or any of its suffix nodes?
     std::vector<std::string> needles; ///< which needles end at this node?
     uint32_t depth {0};      ///< depth of this node in the trie
@@ -224,9 +158,9 @@ namespace AC
     /// Where in the text are we currently?
     size_t textPos(const ACTrieState& state) const;
 
-    /// Return the next valid AA in the query. If the query was fully traversed, an invalid AA is returned.
+    /// Return the next valid AA in the query. If the query was fully traversed, an invalid char ('?') is returned.
     /// This moves the internal iterator for the query forwards.
-    AA nextValidAA();
+    char nextValidAA();
 
     const char* it_query = 0;             ///< position in query
     Index tree_pos;                       ///< position in trie
@@ -236,7 +170,7 @@ namespace AC
 
   /// Return the first valid AA from current position of @p it_q in the string, or (if the string ends) an invalid AA
   /// On return, @p it_q points to AA after the returned AA.
-  AA nextValidAA(const char*& it_q);
+  char nextValidAA(const char*& it_q);
 
   /// A state object for an ACTrie, i.e. dynamic information when traversing the trie (which is 'const' after construction)
   /// Useful when using multi-threading; each thread can walk the trie and keep track of its state using an instance of this class
@@ -256,9 +190,9 @@ namespace AC
     /// The current query
     const std::string& getQuery() const;
 
-    /// Return the next valid AA in the query. If the query was fully traversed, an invalid AA is returned.
+    /// Return the next valid AA in the query. If the query was fully traversed, an invalid char ('?') is returned.
     /// This moves the internal iterator for the query forwards.
-    AA nextValidAA();
+    char nextValidAA();
 
     std::vector<Hit> hits;             ///< current hits found
     std::queue<ACScout> scouts;        ///< initial scout points which are currently active and need processing
@@ -302,7 +236,7 @@ namespace AC
 
     /// Insert a new child node into the trie (unless already present) when starting at parent node @p from and following the edge labeled @p edge.
     /// Return the index of the (new) child node.
-    Index addNode_(const Index from, const AA edge);
+    Index addNode_(const Index from, const char edge);
 
     /**
       @brief Add all hits occurring in node @p i (including all its suffix hits)
@@ -321,15 +255,15 @@ namespace AC
     /// This requires an exact match, e.g. if @p edge is an 'X' it will only match to 'X' in the trie (=needles)
     /// If no child exists, follow the suffix link and try again (until root is reached)
     /// Note: This operates on the BFS trie (after compressTrie()), not the naive one.
-    Index follow_(const Index i, const AA edge) const;
+    Index follow_(const Index i, const char edge) const;
 
     /// Advances @p scout by consuming @p edge; same as follow_(), just for a scout
     /// Returns true if scout is still alive, false otherwise
-    bool followScout_(ACScout& scout, const AA edge, ACTrieState& state) const;
+    bool followScout_(ACScout& scout, const char edge, ACTrieState& state) const;
 
     /// Same as follow_, but considers trying mismatches and AAA's if possible (by adding scouts to @p state)
     /// @return The new tree node, where Primary is at after consuming @p edge
-    Index stepPrimary_(const Index i, const AA edge, ACTrieState& state) const;
+    Index stepPrimary_(const Index i, const char edge, ACTrieState& state) const;
 
     /// Same as follow_, but considers trying mismatches and AAA's if possible (by adding scouts to @p state)
     /// @return true if scout is still alive, false otherwise (i.e. did loose its prefix)
@@ -337,13 +271,13 @@ namespace AC
 
     /// Create scouts from an AAA, starting at trie node @p i, following edges in range @p fromAA to @p toAA
     /// The number of AAA's left for the scout must be passed (these numbers already reflect the original edge label)
-    void createScouts_(const Index i, const AA fromAA, const AA toAA, ACTrieState& state, const uint32_t aaa_left) const;
+    void createScouts_(const Index i, const char fromAA, const char toAA, ACTrieState& state, const uint32_t aaa_left) const;
 
     /// Create scouts from a scout with an AAA, using @p prototype as template, following edges in range @p fromAA to @p toAA
-    void createSubScouts_(const ACScout& prototype, const AA fromAA, const AA toAA, ACTrieState& state) const;
+    void createSubScouts_(const ACScout& prototype, const char fromAA, const char toAA, ACTrieState& state) const;
 
     /// During needle addition (naive trie), obtain the child with edge @p child_label from @p parent; if it does not exist, an invalid Index is returned
-    Index findChild_(Index parent, AA child_label) const;
+    Index findChild_(Index parent, char child_label) const;
 
     std::vector<ACNode> trie_;  ///< the trie, in either naive structure or BFS order (after compressTrie)
     uint32_t max_aaa_ {0};      ///< maximum number of AAAs allowed

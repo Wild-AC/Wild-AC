@@ -15,31 +15,24 @@
 namespace AC
 {
   /**
-    @brief given an ambAA or the 'superAA' @p aaa, return a range of AA's which need to be explored.
+    @brief given an ambAA or the 'superAA' @p aaa_char, return a range of AA chars which need to be explored.
   */
-  inline constexpr std::tuple<AA,AA> _ambiguitiesOf(const AA aaa)
+  inline constexpr std::tuple<char,char> _ambiguitiesOf(const char aaa_char)
   {
-    static_assert(++AA('D') == AA('N'));  // must be neighbors
-    static_assert(++AA('E') == AA('Q'));  // must be neighbors
-    static_assert(++AA('I') == AA('L'));  // must be neighbors
-    // row of jump table must be B,J,Z,X,$:
-    static_assert(++AA('B') == AA('J'));  // make sure the table is ordered as we expect
-    static_assert(++AA('J') == AA('Z'));  // make sure the table is ordered as we expect
-    static_assert(++AA('Z') == AA('X'));  // make sure the table is ordered as we expect
-    static_assert(++AA('X') == AA('$'));  // make sure the table is ordered as we expect
+    // Jump table for ambiguous AA expansions
+    // B = D,N; J = I,L; Z = E,Q; X = A..V; $ = A..X
     
-    // jump table:                    start of Scouts 
-    //                                         end of Scouts (including)
-    constexpr const AA jump[5][2] = {{AA('D'), AA('N')},  // B = D,N
-                                     {AA('I'), AA('L')},  // J = I,L
-                                     {AA('E'), AA('Q')},  // Z = E,Q
-                                     {AA('A'), AA('V')},  // X = A..V
-                                     {AA('A'), AA('X')}}; // $ = A..X
-    
-    // which line of jump table do we need?
-    const auto line = (aaa - AA('B'))();
-    assert(aaa.isAmbiguous());
-    return {jump[line][0], jump[line][1]};
+    switch(aaa_char)
+    {
+      case 'B': case 'b': return {'D', 'N'};
+      case 'J': case 'j': return {'I', 'L'};
+      case 'Z': case 'z': return {'E', 'Q'};
+      case 'X': case 'x': return {'A', 'V'};
+      case '$': return {'A', 'X'};
+      default:
+        assert(false && "Not an ambiguous AA");
+        return {'?', '?'};
+    }
   }
 
   ACTrie::ACTrie(const std::vector<std::string>& needles, uint32_t max_aaa) : max_aaa_(max_aaa)
@@ -52,12 +45,11 @@ namespace AC
     Index cn {0}; // start at root
     for (char c : needle)
     {
-      AA aa(c);
-      if (!aa.isValidForPeptide())
+      if (!isValidForPeptide(c))
       { // make sure invalid chars raise an exception
         throw std::string("Invalid amino acid: ") + c;
       }
-      cn = addNode_(cn, aa);
+      cn = addNode_(cn, c);
     }
     // mark last node as hit
     trie_[cn()].has_hit = 1;
@@ -105,7 +97,7 @@ namespace AC
   bool ACTrie::nextHits(ACTrieState& state) const
   {
     state.hits.clear();
-    for (AA aa = state.nextValidAA(); aa.isValid(); aa = state.nextValidAA())
+    for (char aa = state.nextValidAA(); isValid(aa); aa = state.nextValidAA())
     {
       state.tree_pos = stepPrimary_(state.tree_pos, aa, state);
       // deal with Scouts in queue: doing it now (instead of after the Primary ends) benefits from hot caches
@@ -125,7 +117,7 @@ namespace AC
     return !state.hits.empty();
   }
 
-  Index ACTrie::addNode_(const Index index, const AA label)
+  Index ACTrie::addNode_(const Index index, const char label)
   {
     Index child = findChild_(index, label);
     if (child.isValid())
@@ -199,7 +191,7 @@ namespace AC
     return hits_before != hits.size();
   }
   
-  Index ACTrie::follow_(const Index i, const AA aa) const
+  Index ACTrie::follow_(const Index i, const char aa) const
   {
     Index ch = findChild_(i, aa);
     // has direct child (could also be an ambiguous AA - we don't care as long as a needle did contain that character)
@@ -220,7 +212,7 @@ namespace AC
     return follow_(suf, aa);
   }
 
-  bool ACTrie::followScout_(ACScout& scout, const AA edge, ACTrieState& state) const
+  bool ACTrie::followScout_(ACScout& scout, const char edge, ACTrieState& state) const
   {
     // let scout follow the original edge
     Index j = follow_(scout.tree_pos, edge);
@@ -229,7 +221,7 @@ namespace AC
     const int up_count = int(trie_[scout.tree_pos()].depth) - new_depth + 1;
     if (up_count >= scout.max_prefix_loss_leftover)
     { // scout is dead because it lost its AAA/MM
-      std::cout << "Scout died following edge " << AAtoChar[edge()] << " from node " << scout.tree_pos() << " to node " << j() << "\n";
+      std::cout << "Scout died following edge " << edge << " from node " << scout.tree_pos() << " to node " << j() << "\n";
       return false;
     }
     // update the prefix length
@@ -239,13 +231,14 @@ namespace AC
     return true;
   }
 
-  Index ACTrie::stepPrimary_(const Index i, const AA edge, ACTrieState& state) const
+  Index ACTrie::stepPrimary_(const Index i, const char edge, ACTrieState& state) const
   {
     const bool consider_ambAA = max_aaa_ != 0;
     // AAA
-    if (edge.isAmbiguous() && consider_ambAA)
+    if (isAmbiguous(edge) && consider_ambAA)
     { // first try AAA's (since edge is AAA)
-      const auto [from, to] = _ambiguitiesOf(edge); // e.g. [D,N] for B; i.e. create two scouts; Primary will follow 'B' (if exists in pattern; if not, it will end up in root)
+      char from, to;
+      std::tie(from, to) = _ambiguitiesOf(edge); // e.g. [D,N] for B; i.e. create two scouts; Primary will follow 'B' (if exists in pattern; if not, it will end up in root)
       createScouts_(i, from, to, state, max_aaa_ - 1);
     }
   
@@ -270,14 +263,15 @@ namespace AC
 
   bool ACTrie::stepScout_(ACScout& scout, ACTrieState& state) const
   {
-    for (AA edge = scout.nextValidAA(); edge.isValid(); edge = scout.nextValidAA())
+    for (char edge = scout.nextValidAA(); isValid(edge); edge = scout.nextValidAA())
     {
       const bool consider_ambAA = scout.max_aaa_leftover > 0;
 
       // AAA
-      if (edge.isAmbiguous() && consider_ambAA)
+      if (isAmbiguous(edge) && consider_ambAA)
       { // create scouts from this scout?
-        const auto [from, to] = _ambiguitiesOf(edge);
+        char from, to;
+        std::tie(from, to) = _ambiguitiesOf(edge);
         ACScout sp_temp = scout;
         --sp_temp.max_aaa_leftover;
         createSubScouts_(sp_temp, from, to, state);
@@ -289,47 +283,53 @@ namespace AC
     return false; // end of query reached
   }
 
-  void ACTrie::createScouts_(const Index i, const AA fromAA, const AA toAA, ACTrieState& state, const uint32_t aaa_left) const
+  void ACTrie::createScouts_(const Index i, const char fromAA, const char toAA, ACTrieState& state, const uint32_t aaa_left) const
   {
-    for (AA aa = fromAA; aa <= toAA; ++aa)
+    const uint8_t from_idx = charToAAIndex(fromAA);
+    const uint8_t to_idx = charToAAIndex(toAA);
+    for (uint8_t aa_idx = from_idx; aa_idx <= to_idx; ++aa_idx)
     {
+      const char aa = AAtoChar[aa_idx];
       Index scout_pos = follow_(i, aa); // call this using naive follow_(), which matches the exact char
       if (scout_pos() > 0) 
       { // not at root
         const uint8_t depth = trie_[scout_pos()].depth;
-        auto new_scout = state.scouts.emplace(state.textPosIt(), // the master already points to the next AA, so scout can start there
-                                               scout_pos,
-                                               aaa_left,
-                                               depth);
+        state.scouts.emplace(state.textPosIt(), // the master already points to the next AA, so scout can start there
+                             scout_pos,
+                             aaa_left,
+                             depth);
         // we might have found a hit already: report it
-        addHits_(scout_pos, new_scout.textPos(state), state.hits);
-        std::cout << "Created scout following edge " << AAtoChar[aa()] << " from node " << i() << "to node " << scout_pos() << "\n";
+        addHits_(scout_pos, state.scouts.back().textPos(state), state.hits);
+        std::cout << "Created scout following edge " << aa << " from node " << i() << "to node " << scout_pos() << "\n";
       }
       else
       {
-        std::cout << "No scout created following edge " << AAtoChar[aa()] << " from node " << i() << " (ended in root)\n";
+        std::cout << "No scout created following edge " << aa << " from node " << i() << " (ended in root)\n";
       }
     }
   }
 
-  void ACTrie::createSubScouts_(const ACScout& prototype, const AA fromAA, const AA toAA, ACTrieState& state) const
+  void ACTrie::createSubScouts_(const ACScout& prototype, const char fromAA, const char toAA, ACTrieState& state) const
   {
-    for (AA aa = fromAA; aa <= toAA; ++aa)
+    const uint8_t from_idx = charToAAIndex(fromAA);
+    const uint8_t to_idx = charToAAIndex(toAA);
+    for (uint8_t aa_idx = from_idx; aa_idx <= to_idx; ++aa_idx)
     {
+      const char aa = AAtoChar[aa_idx];
       ACScout s(prototype);
       if (followScout_(s, aa, state))   // adds hits if any
       { // scout survived following the edge
         state.scouts.push(std::move(s));
-        std::cout << "Created sub-scout at node " << s.tree_pos() << " following edge " << AAtoChar[aa()] << "\n";
+        std::cout << "Created sub-scout at node " << s.tree_pos() << " following edge " << aa << "\n";
       }
       else
       {
-        std::cout << "No sub-scout created following edge " << AAtoChar[aa()] << " from node " << prototype.tree_pos() << " (scout died)\n";
+        std::cout << "No sub-scout created following edge " << aa << " from node " << prototype.tree_pos() << " (scout died)\n";
       }
     }
   }
 
-  Index ACTrie::findChild_(Index parent, AA child_label) const
+  Index ACTrie::findChild_(Index parent, char child_label) const
   {
     for (Index child : trie_[parent()].children)
     {
@@ -366,7 +366,7 @@ namespace AC
     return query_;
   }
 
-  AA ACTrieState::nextValidAA()
+  char ACTrieState::nextValidAA()
   {
     return AC::nextValidAA(it_q_);
   }
@@ -379,19 +379,19 @@ namespace AC
     return std::distance(&state.query_[0], it_query);
   }
 
-  AA ACScout::nextValidAA()
+  char ACScout::nextValidAA()
   {
     return AC::nextValidAA(it_query);
   }
 
-  AA nextValidAA(const char*& it_q)
+  char nextValidAA(const char*& it_q)
   {
-    AA res {'?'}; // invalid
+    char res = '?'; // invalid
     while (*it_q != '\0')
     {
-      res = AA(*it_q);
+      res = *it_q;
       ++it_q;
-      if (res.isValid())
+      if (isValid(res))
       {
         break;
       }
