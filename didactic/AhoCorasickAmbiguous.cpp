@@ -14,24 +14,17 @@
 
 namespace AC
 {
-  /**
-    @brief given an ambAA or the 'superAA' @p aaa_char, return a range of AA chars which need to be explored.
-  */
-  inline constexpr std::tuple<char,char> _ambiguitiesOf(const char aaa_char)
+  /// Map ambiguous AA to expansion range (inclusive)
+  inline constexpr std::tuple<char,char> _ambiguitiesOf(const char aa)
   {
-    // Jump table for ambiguous AA expansions
-    // B = D,N; J = I,L; Z = E,Q; X = A..V; $ = A..X
-    
-    switch(aaa_char)
+    switch (aa)
     {
       case 'B': case 'b': return {'D', 'N'};
       case 'J': case 'j': return {'I', 'L'};
       case 'Z': case 'z': return {'E', 'Q'};
       case 'X': case 'x': return {'A', 'V'};
-      case '$': return {'A', 'X'};
-      default:
-        assert(false && "Not an ambiguous AA");
-        return {'?', '?'};
+      case '$':            return {'A', 'X'};
+      default:             return {'?', '?'};
     }
   }
 
@@ -238,7 +231,7 @@ namespace AC
     if (isAmbiguous(edge) && consider_ambAA)
     { // first try AAA's (since edge is AAA)
       char from, to;
-      std::tie(from, to) = _ambiguitiesOf(edge); // e.g. [D,N] for B; i.e. create two scouts; Primary will follow 'B' (if exists in pattern; if not, it will end up in root)
+      std::tie(from, to) = _ambiguitiesOf(edge);
       createScouts_(i, from, to, state, max_aaa_ - 1);
     }
   
@@ -285,20 +278,13 @@ namespace AC
 
   void ACTrie::createScouts_(const Index i, const char fromAA, const char toAA, ACTrieState& state, const uint32_t aaa_left) const
   {
-    const uint8_t from_idx = charToAAIndex(fromAA);
-    const uint8_t to_idx = charToAAIndex(toAA);
-    for (uint8_t aa_idx = from_idx; aa_idx <= to_idx; ++aa_idx)
+    forAAInRange(fromAA, toAA, [&](char aa)
     {
-      const char aa = AAtoChar[aa_idx];
-      Index scout_pos = follow_(i, aa); // call this using naive follow_(), which matches the exact char
-      if (scout_pos() > 0) 
-      { // not at root
+      Index scout_pos = follow_(i, aa);
+      if (scout_pos() > 0)
+      {
         const uint8_t depth = trie_[scout_pos()].depth;
-        state.scouts.emplace(state.textPosIt(), // the master already points to the next AA, so scout can start there
-                             scout_pos,
-                             aaa_left,
-                             depth);
-        // we might have found a hit already: report it
+        state.scouts.emplace(state.textPosIt(), scout_pos, aaa_left, depth);
         addHits_(scout_pos, state.scouts.back().textPos(state), state.hits);
         std::cout << "Created scout following edge " << aa << " from node " << i() << "to node " << scout_pos() << "\n";
       }
@@ -306,19 +292,16 @@ namespace AC
       {
         std::cout << "No scout created following edge " << aa << " from node " << i() << " (ended in root)\n";
       }
-    }
+    });
   }
 
   void ACTrie::createSubScouts_(const ACScout& prototype, const char fromAA, const char toAA, ACTrieState& state) const
   {
-    const uint8_t from_idx = charToAAIndex(fromAA);
-    const uint8_t to_idx = charToAAIndex(toAA);
-    for (uint8_t aa_idx = from_idx; aa_idx <= to_idx; ++aa_idx)
+    forAAInRange(fromAA, toAA, [&](char aa)
     {
-      const char aa = AAtoChar[aa_idx];
       ACScout s(prototype);
-      if (followScout_(s, aa, state))   // adds hits if any
-      { // scout survived following the edge
+      if (followScout_(s, aa, state))
+      {
         state.scouts.push(std::move(s));
         std::cout << "Created sub-scout at node " << s.tree_pos() << " following edge " << aa << "\n";
       }
@@ -326,7 +309,7 @@ namespace AC
       {
         std::cout << "No sub-scout created following edge " << aa << " from node " << prototype.tree_pos() << " (scout died)\n";
       }
-    }
+    });
   }
 
   Index ACTrie::findChild_(Index parent, char child_label) const

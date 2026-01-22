@@ -15,8 +15,7 @@
 
 namespace AC
 {
-  /// representation of an AminoAcid (see AA class).
-  /// Ambiguous AA's are consecutive (which saves effort during their enumeration)
+  /// AminoAcid lookup tables (ambiguous AA's are consecutive)
   constexpr char const AAtoChar[28] = {
     'A', // 00 Ala Alanine
     'Y', // 01 Tyr Tyrosine
@@ -79,29 +78,17 @@ namespace AC
   };
 
   /// Helper functions for char-based amino acid checks
-  
-  /// Convert char to internal AA index (0-27), returns 27 ('?') for invalid
-  inline constexpr uint8_t charToAAIndex(char c)
-  {
-    return CharToAA[static_cast<unsigned char>(c)];
-  }
+  inline constexpr uint8_t charToAAIndex(char c) { return CharToAA[static_cast<unsigned char>(c)]; }
+  inline constexpr bool isAmbiguous(char c) { return charToAAIndex(c) >= charToAAIndex('B'); }
+  inline constexpr bool isValid(char c) { return charToAAIndex(c) != charToAAIndex('?'); }
+  inline constexpr bool isValidForPeptide(char c) { return charToAAIndex(c) <= charToAAIndex('X'); }
 
-  /// is AA a 'B', 'J', 'Z', 'X', or '$' ?
-  inline constexpr bool isAmbiguous(char c)
+  template <class Fn>
+  inline void forAAInRange(char fromAA, char toAA, Fn&& fn)
   {
-    return charToAAIndex(c) >= charToAAIndex('B');
-  }
-  
-  /// is AA a letter or '$' ?
-  inline constexpr bool isValid(char c)
-  {
-    return charToAAIndex(c) != charToAAIndex('?');
-  }
-
-  /// is the AA a letter, i.e. A-Z or a-z?
-  inline constexpr bool isValidForPeptide(char c)
-  {
-    return charToAAIndex(c) <= charToAAIndex('X'); // exclude '$' and '?'
+    const uint8_t from_idx = charToAAIndex(fromAA);
+    const uint8_t to_idx = charToAAIndex(toAA);
+    for (uint8_t idx = from_idx; idx <= to_idx; ++idx) fn(AAtoChar[idx]);
   }
 
   /// An index with 32-bit representing the location of a node
