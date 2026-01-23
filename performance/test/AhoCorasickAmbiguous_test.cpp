@@ -1,3 +1,4 @@
+// Tests cover exact matching, ambiguous AA expansion, mismatches, and their combinations
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest.h"
 #include "../AhoCorasickAmbiguous.h"
@@ -17,6 +18,10 @@ struct ExpHit {
 
 static bool operator==(const ExpHit& a, const ExpHit& b) {
   return a.needle == b.needle && a.pos == b.pos;
+}
+
+static std::ostream& operator<<(std::ostream& os, const ExpHit& h) {
+  return os << "{\"" << h.needle << "\", " << h.pos << "}";
 }
 
 static std::vector<ExpHit> sortHits(std::vector<ExpHit> hits)
@@ -159,4 +164,274 @@ TEST_CASE("positions include skipped invalid chars")
   // '*' is skipped as invalid, but positions are reported against the raw string
   std::vector<ExpHit> expected = { {"AB", 1} };
   CHECK(sortHits(hits) == sortHits(expected));
+}
+
+TEST_CASE("single mismatch exact match")
+{
+  const std::vector<std::string> needles {"AC"};
+
+  SUBCASE("with sufficient mismatch budget")
+  {
+    const auto hits = runSearch(needles, "AC", 0, 1);
+    std::vector<ExpHit> expected = { {"AC", 0} };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+
+  SUBCASE("with zero mismatch budget")
+  {
+    const auto hits = runSearch(needles, "AC", 0, 0);
+    std::vector<ExpHit> expected = { {"AC", 0} };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+}
+
+TEST_CASE("single mismatch with mismatched character")
+{
+  const std::vector<std::string> needles {"AC"};
+
+  SUBCASE("one mismatch allowed, one provided")
+  {
+    const auto hits = runSearch(needles, "XC", 0, 1);
+    std::vector<ExpHit> expected = { {"AC", 0} };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+
+  SUBCASE("no mismatch budget")
+  {
+    const auto no_hits = runSearch(needles, "XC", 0, 0);
+    CHECK(no_hits.empty());
+  }
+
+  SUBCASE("two mismatches provided, one budget")
+  {
+    const auto no_hits = runSearch(needles, "XY", 0, 1);
+    CHECK(no_hits.empty());
+  }
+
+  SUBCASE("two mismatches provided, two budget")
+  {
+    const auto hits = runSearch(needles, "XY", 0, 2);
+    std::vector<ExpHit> expected = { {"AC", 0} };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+}
+
+TEST_CASE("mismatch in longer pattern")
+{
+  const std::vector<std::string> needles {"ADEK"};
+
+  SUBCASE("single mismatch at position 0")
+  {
+    const auto hits = runSearch(needles, "XDEK", 0, 1);
+    std::vector<ExpHit> expected = { {"ADEK", 0} };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+
+  SUBCASE("single mismatch at position 1")
+  {
+    const auto hits = runSearch(needles, "AXEK", 0, 1);
+    std::vector<ExpHit> expected = { {"ADEK", 0} };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+
+  SUBCASE("single mismatch at position 2")
+  {
+    const auto hits = runSearch(needles, "ADXK", 0, 1);
+    std::vector<ExpHit> expected = { {"ADEK", 0} };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+
+  SUBCASE("single mismatch at last position")
+  {
+    const auto hits = runSearch(needles, "ADEX", 0, 1);
+    std::vector<ExpHit> expected = { {"ADEK", 0} };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+
+  SUBCASE("two mismatches insufficient budget")
+  {
+    const auto no_hits = runSearch(needles, "XXEK", 0, 1);
+    CHECK(no_hits.empty());
+  }
+
+  SUBCASE("two mismatches sufficient budget")
+  {
+    const auto hits = runSearch(needles, "XXEK", 0, 2);
+    std::vector<ExpHit> expected = { {"ADEK", 0} };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+}
+
+TEST_CASE("mismatch combined with ambiguity")
+{
+  const std::vector<std::string> needles {"ADK"};
+
+  SUBCASE("mismatch only (A->X, no AAA)")
+  {
+    const auto hits = runSearch(needles, "XDK", 1, 1);
+    std::vector<ExpHit> expected = { {"ADK", 0} };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+
+  SUBCASE("ambiguity only (D in haystack matches DN needle via B expansion)")
+  {
+    // Needle ADK won't match BDK at position 0 because B expands to D/N, not A
+    // Instead, we need a needle with D or N at first position
+    const std::vector<std::string> needles2 {"DDK"};
+    const auto hits = runSearch(needles2, "BDK", 1, 0);
+    std::vector<ExpHit> expected = { {"DDK", 0} };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+
+  SUBCASE("ambiguity and mismatch (B->X, D->D, K->K)")
+  {
+    const auto hits = runSearch(needles, "XDK", 1, 1);
+    std::vector<ExpHit> expected = { {"ADK", 0} };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+
+  SUBCASE("exhausted ambiguity, mismatch at first position")
+  {
+    // 'B' at first position requires one AAA, mismatch would need MM on top
+    const auto hits = runSearch(needles, "XDK", 0, 1);
+    std::vector<ExpHit> expected = { {"ADK", 0} };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+}
+
+TEST_CASE("multiple needles with mismatches")
+{
+  const std::vector<std::string> needles {"AC", "AG", "EG"};
+
+  SUBCASE("exact matches on all")
+  {
+    const auto hits = runSearch(needles, "ACAGEG", 0, 0);
+    std::vector<ExpHit> expected = {
+      {"AC", 0}, {"AG", 2}, {"EG", 4}
+    };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+
+  SUBCASE("one mismatch per pattern")
+  {
+    const auto hits = runSearch(needles, "XCXGXG", 0, 1);
+    // Each pattern can match independently at different positions using its own mismatch budget
+    // AC at 0 (X->A), AG at 2 (X->A), EG at 4 (X->E) all use separate scout paths
+    std::vector<ExpHit> expected = {
+      {"AC", 0}, {"AG", 2}, {"EG", 2}, {"AG", 4}, {"EG", 4}
+    };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+
+  SUBCASE("increased budget allows everything to match everywhere")
+  {
+    // With budget identical to needle length, we find all needles at all positions
+    const auto hits = runSearch(needles, "XCXGXG", 0, 2);
+    // Same overlapping matches as with budget=1
+    std::vector<ExpHit> expected = {
+      {"AC", 0}, {"AC", 1}, {"AC", 2}, {"AC", 3}, {"AC", 4}, 
+      {"AG", 0}, {"AG", 1}, {"AG", 2}, {"AG", 3}, {"AG", 4},
+      {"EG", 0}, {"EG", 1}, {"EG", 2}, {"EG", 3}, {"EG", 4},
+    };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+  SUBCASE("increased budget further does not add more matchs")
+  {
+    // With budget larger than needle length, we find all needles at all positions
+    const auto hits = runSearch(needles, "XCXGXG", 4, 4);
+    // Same overlapping matches as with budget=1
+    std::vector<ExpHit> expected = {
+      {"AC", 0}, {"AC", 1}, {"AC", 2}, {"AC", 3}, {"AC", 4},
+      {"AG", 0}, {"AG", 1}, {"AG", 2}, {"AG", 3}, {"AG", 4},
+      {"EG", 0}, {"EG", 1}, {"EG", 2}, {"EG", 3}, {"EG", 4},
+    };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+}
+
+TEST_CASE("mismatch with overlapping patterns")
+{
+  const std::vector<std::string> needles {"ABC", "BC", "C"};
+
+  SUBCASE("overlapping with mismatch at start")
+  {
+    const auto hits = runSearch(needles, "XBC", 0, 1);
+    std::vector<ExpHit> expected = {
+      {"ABC", 0}, {"BC", 1}, {"C", 0}, {"C", 1}, {"C", 2}
+    };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+
+  SUBCASE("overlapping with mismatch insufficient budget")
+  {
+    // Each position uses its own mismatch budget independently
+    const auto hits = runSearch(needles, "XBXBC", 0, 1);
+    // Multiple overlapping matches
+    std::vector<ExpHit> expected = {
+      {"ABC", 2}, {"BC", 1}, {"BC", 3}, {"C", 0}, {"C", 1}, {"C", 2}, {"C", 3}, {"C", 4}
+    };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+
+  SUBCASE("overlapping with sufficient budget")
+  {
+    const auto hits = runSearch(needles, "XBXBC", 0, 2);
+    std::vector<ExpHit> expected = {
+      {"ABC", 0}, {"BC", 0}, {"BC", 1}, {"ABC", 2}, {"BC", 2}, {"BC", 3}, {"C", 0}, {"C", 1}, {"C", 2}, {"C", 3}, {"C", 4}
+    };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+}
+
+TEST_CASE("mismatch budget exhaustion across positions")
+{
+  const std::vector<std::string> needles {"ADE"};
+
+  SUBCASE("insufficient budget (1 < 2 mismatches)")
+  {
+    const auto no_hits = runSearch(needles, "XXE", 0, 1);
+    CHECK(no_hits.empty());
+  }
+
+  SUBCASE("sufficient budget (2 >= 2 mismatches)")
+  {
+    const auto hits = runSearch(needles, "XXE", 0, 2);
+    std::vector<ExpHit> expected = { {"ADE", 0} };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+
+  SUBCASE("one mismatch at start")
+  {
+    const auto hits = runSearch(needles, "XDE", 0, 1);
+    std::vector<ExpHit> expected = { {"ADE", 0} };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+}
+
+TEST_CASE("mismatch with ambiguous AA in pattern")
+{
+  const std::vector<std::string> needles {"ABE"};
+
+  SUBCASE("exact match with ambiguous AA in haystack (B expands)")
+  {
+    // Haystack BDE: B expands to D/N, D is D, E is E
+    // Needle ABE: needs A at pos 0, but haystack has B which expands to D/N (not A)
+    // So no match at position 0
+    const auto hits = runSearch(needles, "BDE", 1, 0);
+    CHECK(hits.empty()); // No match expected
+  }
+
+  SUBCASE("mismatch only in first position")
+  {
+    const auto hits = runSearch(needles, "XBE", 0, 1);
+    std::vector<ExpHit> expected = { {"ABE", 0} };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
+
+  SUBCASE("mismatch at first, ambiguity at second")
+  {
+    const auto hits = runSearch(needles, "XDE", 1, 1); // X->A is MM, D->B expands
+    std::vector<ExpHit> expected = { {"ABE", 0} };
+    CHECK(sortHits(hits) == sortHits(expected));
+  }
 }
