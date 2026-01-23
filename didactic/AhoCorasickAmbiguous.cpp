@@ -286,7 +286,7 @@ namespace AC
         const uint8_t depth = trie_[scout_pos()].depth;
         state.scouts.emplace(state.textPosIt(), scout_pos, aaa_left, depth);
         addHits_(scout_pos, state.scouts.back().textPos(state), state.hits);
-        std::cout << "Created scout following edge " << aa << " from node " << i() << "to node " << scout_pos() << "\n";
+        std::cout << "Created scout following edge " << aa << " from node " << i() << " to node " << scout_pos() << '\n';
       }
       else
       {
@@ -300,14 +300,15 @@ namespace AC
     forAAInRange(fromAA, toAA, [&](const char aa)
     {
       ACScout s(prototype);
+      std::cout << "Sub-Scout created at node " << prototype.tree_pos() << ", exploring edge " << aa << " ...\n";
       if (followScout_(s, aa, state))
       {
-        std::cout << "Created sub-scout following edge " << aa << " from node " << prototype.tree_pos() << "to node " << s.tree_pos() << "\n";
+        std::cout << " --> reached to node " << s.tree_pos() << '\n';
         state.scouts.push(std::move(s));
       }
       else
       {
-        std::cout << "No sub-scout created following edge " << aa << " from node " << prototype.tree_pos() << " (scout died)\n";
+        std::cout << " --> died\n";
       }
     });
   }
