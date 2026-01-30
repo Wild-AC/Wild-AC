@@ -154,7 +154,6 @@ int main(int argc, char** argv)
   Timer load_time;
   auto proteins = readFASTA(fasta_proteins);
   auto peptides = readFASTA(fasta_peptides);
-  load_time.reset();
   std::cout << "Loaded " << proteins.size() << " proteins and " << peptides.size() << " peptides in " << load_time.elapsed() << " seconds.\n";
 
   Timer timer;
