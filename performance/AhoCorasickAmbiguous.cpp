@@ -72,7 +72,7 @@ namespace OpenMS
     { // increase to next power of 2
       vec_index2needles_.resize(std::bit_ceil(cn() + 1)); // +1 since bit_ceil(x)^2 == x iff x is a power of 2 (i.e. no resize takes place)
     }
-    vec_index2needles_[cn()].push_back(needle_count_);
+    vec_index2needles_[cn()].emplace_back(needle_count_, needle.length());
     ++needle_count_;
   }
 
@@ -86,75 +86,76 @@ namespace OpenMS
 
   void ACTrie::addNeedlesAndCompress(const std::vector<std::string>& needles)
   {
-    for (const auto& s : needles)
-    {
-      addNeedle(s);
-    }
+    addNeedles(needles);
     compressTrie();
   }
 
   void ACTrie::compressTrie()
   {
-    // final BFS tree we want to create
-    std::vector<ACNode> bfs_tree;
-    bfs_tree.reserve(trie_.size());
-
-    // translate old naive node index to new node index in BFS
-    decltype(vec_index2needles_) bfs_index2_needles;
-    bfs_index2_needles.resize(trie_.size());
 
     // points to the parent node for each node in the final BFS tree.
     // (needed for suffix construction)
     std::vector<Index> tmp_parents;
     tmp_parents.reserve(trie_.size());
-
-    // contains nodes in breadth first search order
-    std::queue<Index> bfs_q;
-
-    // lambda for each pop operation on the queue
-    auto bfs_op = [&bfs_q, &bfs_tree, &bfs_index2_needles, &tmp_parents, this](Index current_index)
-      {
-        auto bfs_index = bfs_tree.size();
-        // add current node to new trie
-        bfs_tree.push_back(trie_[current_index()]);
-        auto& bfs_node = bfs_tree.back();
-        if (current_index() < vec_index2children_naive_.size() && vec_index2children_naive_[current_index()].size() != 0)
-        {
-          auto& children = vec_index2children_naive_[current_index()];
-          bfs_node.nr_children = ACNode::ChildCountType(children.size());
-          std::sort(children.begin(), children.end(), // sort children by edge label (so they have the same order as in the bitset)
-            [&](const Index& a, const Index& b) { return trie_[a()].edge() < trie_[b()].edge(); });
-
-          for (const auto child : children)
-          {
-            bfs_node.children_bitset.set(trie_[child()].edge()); // set child exists
-            bfs_q.push(child);
-            tmp_parents.emplace_back(Index::T(bfs_index)); // the parent will be added at index = tmp_tree.size()
-          }
-        }
-
-        bfs_index2_needles[bfs_index] = std::move(vec_index2needles_[current_index()]);
-      };
-
-    // create root manually
-    tmp_parents.emplace_back(0); // root has no parents (points to itself)
-    bfs_op(0);                // adds parents to 'tmp_parents' and children to 'BFS'
-    ACNode& root = bfs_tree.back();
-    root.first_child = 1; // we know the first child will start at index 1 (since root is index 0)
-    while (!bfs_q.empty())
+    
+    // BFS construction ...
     {
-      auto& last_node = bfs_tree.back(); // previous node in final tree
-      Index current_index = bfs_q.front();
-      bfs_q.pop();
-      bfs_op(current_index);
-      // update where to find the children of the current node
-      // --> its where the children of the previous node end
-      bfs_tree.back().first_child = last_node.first_child() + last_node.nr_children;
-    }
+      // final BFS tree we want to create
+      std::vector<ACNode> bfs_tree;
+      bfs_tree.reserve(trie_.size());
 
-    // switch to BFS trie
-    trie_ = std::move(bfs_tree);
-    vec_index2needles_.swap(bfs_index2_needles);
+      // translate old naive node index to new node index in BFS
+      decltype(vec_index2needles_) bfs_index2_needles;
+      bfs_index2_needles.resize(trie_.size());
+
+      // contains nodes in breadth first search order
+      std::queue<Index> bfs_q;
+
+      // lambda for each pop operation on the queue
+      auto bfs_op = [&bfs_q, &bfs_tree, &bfs_index2_needles, &tmp_parents, this](Index current_index)
+        {
+          auto bfs_index = bfs_tree.size();
+          // add current node to new trie
+          bfs_tree.push_back(trie_[current_index()]);
+          auto& bfs_node = bfs_tree.back();
+          if (current_index() < vec_index2children_naive_.size() && vec_index2children_naive_[current_index()].size() != 0)
+          {
+            auto& children = vec_index2children_naive_[current_index()];
+            bfs_node.nr_children = ACNode::ChildCountType(children.size());
+            std::sort(children.begin(), children.end(), // sort children by edge label (so they have the same order as in the bitset)
+              [&](const Index& a, const Index& b) { return trie_[a()].edge() < trie_[b()].edge(); });
+
+            for (const auto child : children)
+            {
+              bfs_node.children_bitset.set(trie_[child()].edge()); // set child exists
+              bfs_q.push(child);
+              tmp_parents.emplace_back(Index::T(bfs_index)); // the parent will be added at index = tmp_tree.size()
+            }
+          }
+
+          bfs_index2_needles[bfs_index] = std::move(vec_index2needles_[current_index()]);
+        };
+
+      // create root manually
+      tmp_parents.emplace_back(0); // root has no parents (points to itself)
+      bfs_op(0);                // adds parents to 'tmp_parents' and children to 'BFS'
+      ACNode& root = bfs_tree.back();
+      root.first_child = 1; // we know the first child will start at index 1 (since root is index 0)
+      while (!bfs_q.empty())
+      {
+        auto& last_node = bfs_tree.back(); // previous node in final tree
+        Index current_index = bfs_q.front();
+        bfs_q.pop();
+        bfs_op(current_index);
+        // update where to find the children of the current node
+        // --> its where the children of the previous node end
+        bfs_tree.back().first_child = last_node.first_child() + last_node.nr_children;
+      }
+
+      // switch to BFS trie
+      trie_ = std::move(bfs_tree);
+      vec_index2needles_.swap(bfs_index2_needles);
+    }  // BFS constructed
 
     /////////////////////////////////////////////////////////////
     // compute suffix links (could also be done while creating the trie, but it would make the code more complex)
@@ -194,7 +195,12 @@ namespace OpenMS
     for (size_t i = 1 + (size_t)trie_[0].nr_children; i < trie_.size(); ++i)
     {
       const bool suffix_is_hit = trie_[trie_[i].suffix()].depth_and_hits.has_hit;
-      if (suffix_is_hit) continue; // don't touch suffices which have hits (since we do not have separate output links)
+      if (suffix_is_hit) // copy all hits to this node as well (avoid runtime overhead of following suffix links during search)
+      {                  // ... otherwise we also would also not be allowed to skip suffices which have hits (we would miss them)
+        vec_index2needles_[i].insert(vec_index2needles_[i].end(),
+                                     vec_index2needles_[trie_[i].suffix()].begin(),
+                                     vec_index2needles_[trie_[i].suffix()].end());
+      }
 
       const auto children_node = trie_[i].children_bitset.bits;
       const auto childen_suffix = trie_[trie_[i].suffix()].children_bitset.bits;
@@ -296,59 +302,36 @@ namespace OpenMS
 
   bool ACTrie::addHits_(Index i, const size_t text_pos, std::vector<Hit>& hits) const
   {
-    size_t hits_before = hits.size();
-    // hits from current node; return true if going upstream has more hits..
-    auto collect = [&]() {
-      if (trie_[i()].depth_and_hits.has_hit)
-      {
-        const auto needle_length = trie_[i()].depth_and_hits.depth;
-        const auto text_start = text_pos - needle_length;
-        for (const auto needle_idx : vec_index2needles_.at(i()))
-        {
-          hits.emplace_back(needle_idx, needle_length, Hit::T(text_start));
-        }
-        return true;
-      }
-      return false;
-    };
-
-    // follow chain of suffix nodes until a node does not have hits anymore
-    while (collect())
+    if (trie_[i()].depth_and_hits.has_hit)
     {
-      i = trie_[i()].suffix;
+      for (const NeedleSite& needle : vec_index2needles_.at(i()))
+      {
+        const auto text_start = text_pos - needle.length;
+        hits.emplace_back(needle.index, needle.length, Hit::T(text_start));
+      }
+      return true;
     }
-    return hits_before != hits.size();
+    return false;
   }
 
   bool ACTrie::addHitsScout_(Index i, const ACScout& scout, const size_t text_pos, std::vector<Hit>& hits, const int current_scout_depths) const
   {
-    size_t hits_before = hits.size();
-    // hits from current node; return true if going upstream has more hits..
-    auto collect = [&]() {
-      if (trie_[i()].depth_and_hits.has_hit)
-      {
-        const auto needle_length = trie_[i()].depth_and_hits.depth;
-        const auto text_start = text_pos - needle_length;
-        // we want the first AAA of the scout to be part of the hit; otherwise that hit will be reported by shorter sub-scouts or the Primary
-        if (current_scout_depths - needle_length >= scout.max_prefix_loss_leftover) 
-        {
-          return false;
-        }
-        for (const auto needle_idx : vec_index2needles_.at(i()))
-        {
-          hits.emplace_back(needle_idx, needle_length, Hit::T(text_start));
-        }
-        return true;
-      }
-      return false;
-    };
-
-    // follow chain of suffix nodes until a node does not have hits anymore
-    while (collect())
+    if (trie_[i()].depth_and_hits.has_hit)
     {
-      i = trie_[i()].suffix;
+      bool added_a_hit = false;
+      for (const NeedleSite& needle : vec_index2needles_.at(i()))
+      {
+        // we want the first AAA of the scout to be part of the hit; otherwise that hit will be reported by shorter sub-scouts or the Primary
+        if (current_scout_depths - needle.length >= scout.max_prefix_loss_leftover)
+        {
+          return added_a_hit;
+        }
+        hits.emplace_back(needle.index, needle.length, Hit::T(text_pos - needle.length));
+        added_a_hit = true;
+      }
+      return true;
     }
-    return hits_before != hits.size();
+    return false;
   }
   
   Index ACTrie::follow_(const Index i, const AA aa) const

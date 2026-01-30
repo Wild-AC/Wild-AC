@@ -94,6 +94,14 @@ namespace OpenMS
     }
   };
 
+  /// Represents a needle's location in the trie
+  struct NeedleSite {
+    using T = uint32_t;
+    T index;  /// index of the needle (as passed into ACTrie's addNeedle())
+    T length; /// number of amino acids in the needle
+  };
+
+
   /// An AminoAcid, which supports construction from char and has convenience functions such as
   /// isAmbiguous() or isValid()
   struct AA
@@ -302,8 +310,7 @@ namespace OpenMS
       {
         memset(this, 0, sizeof *this); // make sure bitfields are 0; C++20 allows {} initialization ...
       };
-      uint8_t has_hit: 1; ///< does a pattern end here (or when following suffix links)?
-      // we could add another bit here to distinguish between a local hit and suffix hit, but on Windows, this slows it down
+      uint8_t has_hit: 1;///< does a pattern end here (or at any of the suffices)? -- avoids looking up bfs_index2_needles
       uint8_t depth : 7; ///< depth of node in the trie
     };
 
@@ -515,7 +522,7 @@ namespace OpenMS
     uint32_t max_mm_ {0};       ///< maximum number of mismatches allowed
 
     /// maps a node to which needles end there (valid for both naive and BFS tree)
-    std::vector<std::vector<uint32_t>> vec_index2needles_ = { {} }; // one empty element to allow capacity doubling; note: sparse vector but still much faster and less memory than unordered_map
+    std::vector<std::vector<NeedleSite>> vec_index2needles_ = { {} }; // one empty element to allow capacity doubling; note: sparse vector but still much faster and less memory than unordered_map
     /// maps the child nodes of a node for the naive tree; only needed during naive trie construction; storing children in the BFS trie modeled in the ACNodes directly
     std::vector<std::vector<Index>> vec_index2children_naive_ = { {} }; // one empty element to allow capacity doubling
   };
