@@ -92,7 +92,10 @@ namespace AC
     state.hits.clear();
     for (char aa = state.nextValidAA(); isValid(aa); aa = state.nextValidAA())
     {
-      state.tree_pos = stepPrimary_(state.tree_pos, aa, state);
+  
+      auto new_pos = stepPrimary_(state.tree_pos, aa, state);
+      std::cout << "Primary following edge " << aa << " from node " << state.tree_pos() << " to node " << new_pos() << "\n";
+      state.tree_pos = new_pos;
       // deal with Scouts in queue: doing it now (instead of after the Primary ends) benefits from hot caches
       // and a lot less memory (since only hits from current Scouts are found)
       while (!state.scouts.empty())

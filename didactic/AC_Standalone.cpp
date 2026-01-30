@@ -19,7 +19,7 @@ int main(int argc, char** argv)
 
   string protein = argv[2];
   vector<string> peptides(argv + 3, argv + argc);
-  std::cout << "Loaded proteins " << protein << " and " << peptides.size() << " peptides\n";
+  std::cout << "Loaded protein " << protein << " and " << peptides.size() << " peptides\n";
 
   AC::ACTrie ac_trie(peptides, aaa_max);
   std::cout << "Trie has " << ac_trie.size() << " nodes\n";
