@@ -44,8 +44,6 @@ namespace AC
       }
       cn = addNode_(cn, c);
     }
-    // mark last node as hit
-    trie_[cn()].has_hit = 1;
     // ... and remember a needle ends here
     trie_[cn()].needles.push_back(needle);
   }
@@ -81,7 +79,7 @@ namespace AC
       // build suffix link for current node
       if (node.parent() == 0) continue; // skip root and its direct children
       node.suffix = follow_(trie_[node.parent()].suffix(), node.edge);
-      node.has_hit |= trie_[node.suffix()].has_hit;
+      node.needles.insert(node.needles.end(), trie_[node.suffix()].needles.begin(), trie_[node.suffix()].needles.end()); // collect needles from suffix
     }
 
     std::cout << "\nBuild trie with " << trie_.size() << " nodes and " << needles.size() << " needles.\n";
@@ -92,12 +90,10 @@ namespace AC
     state.hits.clear();
     for (char aa = state.nextValidAA(); isValid(aa); aa = state.nextValidAA())
     {
-  
       auto new_pos = stepPrimary_(state.tree_pos, aa, state);
       std::cout << "Primary following edge " << aa << " from node " << state.tree_pos() << " to node " << new_pos() << "\n";
       state.tree_pos = new_pos;
-      // deal with Scouts in queue: doing it now (instead of after the Primary ends) benefits from hot caches
-      // and a lot less memory (since only hits from current Scouts are found)
+      // deal with Scouts in queue (reads ahead in text)
       while (!state.scouts.empty())
       {
         ACScout& sp = state.scouts.front();
@@ -132,59 +128,29 @@ namespace AC
 
   bool ACTrie::addHits_(Index i, const size_t text_pos, std::vector<Hit>& hits) const
   {
-    size_t hits_before = hits.size();
-    // hits from current node; return true if going upstream has more hits..
-    auto collect = [&]() {
-      const auto& node = trie_[i()];
-      if (!node.has_hit) return false;
-
-      const auto needle_length = node.depth;
-      const auto text_start = text_pos - needle_length;
-      for (const auto needle_str : node.needles)
-      {
-        hits.emplace_back(needle_str, text_start);
-        std::cout << "Hit found (primary): " << needle_str << " at pos " << text_start << "\n";
-      }
-      return true;
-    };
-
-    // follow chain of suffix nodes until a node does not have hits anymore
-    while (collect())
+    const auto& node = trie_[i()];
+    for (const auto& needle : node.needles)
     {
-      i = trie_[i()].suffix;
+      const auto text_start = text_pos - needle.length();
+      hits.emplace_back(needle, text_start);
+      std::cout << "Hit found (primary): " << needle << " at pos " << text_start << "\n";
     }
-    return hits_before != hits.size();
+    return !node.needles.empty();
   }
 
-  bool ACTrie::addHitsScout_(Index i, const ACScout& scout, const size_t text_pos, std::vector<Hit>& hits, const int current_scout_depths) const
+  void ACTrie::addHitsScout_(Index i, const int min_patt_length, const size_t text_pos, std::vector<Hit>& hits) const
   {
-    size_t hits_before = hits.size();
-    // hits from current node; return true if going upstream has more hits..
-    auto collect = [&]() {
-      const auto& node = trie_[i()];
-      if (!node.has_hit) return false;
-
-      const auto needle_length = node.depth;
-      const auto text_start = text_pos - needle_length;
-      // we want the first AAA of the scout to be part of the hit; otherwise that hit will be reported by shorter sub-scouts or the Primary
-      if (current_scout_depths - needle_length >= scout.max_prefix_loss_leftover) 
+    const auto& node = trie_[i()];
+    for (const auto& needle : node.needles)
+    { // we want the first AAA of the scout to be part of the hit; otherwise that hit will be reported by shorter sub-scouts or the Primary
+      if (needle.length() <= min_patt_length)
       {
-        return false;
+        return;
       }
-      for (const auto needle_str : node.needles)
-      {
-        hits.emplace_back(needle_str, text_start);
-        std::cout << "Hit found (Scout): " << needle_str << " at pos " << text_start << "\n";
-      }
-      return true;
-    };
-
-    // follow chain of suffix nodes until a node does not have hits anymore
-    while (collect())
-    {
-      i = trie_[i()].suffix;
+      auto text_start = text_pos - needle.length();
+      std::cout << "Hit found (Scout): " << needle << " at pos " << text_start << "\n";
+      hits.emplace_back(needle, text_start);
     }
-    return hits_before != hits.size();
   }
   
   Index ACTrie::follow_(const Index i, const char aa) const
@@ -223,7 +189,7 @@ namespace AC
     // update the prefix length
     scout.max_prefix_loss_leftover -= up_count;
     scout.tree_pos = j;
-    addHitsScout_(j, scout, scout.textPos(state), state.hits, new_depth);
+    addHitsScout_(j, new_depth - scout.max_prefix_loss_leftover, scout.textPos(state), state.hits);
     return true;
   }
 

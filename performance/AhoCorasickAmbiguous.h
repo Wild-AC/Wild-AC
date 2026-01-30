@@ -477,7 +477,7 @@ namespace OpenMS
     bool addHits_(Index i, const size_t text_pos, std::vector<Hit>& hits) const;
 
     /// same as addHits_, but only follows the suffix chain until the scout loses its prefix
-    bool addHitsScout_(Index i, const ACScout& scout, const size_t text_pos, std::vector<Hit>& hits, const int current_scout_depths) const;
+    void addHitsScout_(Index i, const int min_patt_length, const size_t text_pos, std::vector<Hit>& hits) const;
 
     /// Starting at node @p i, find the child with label @p edge
     /// This requires an exact match, e.g. if @p edge is an 'X' it will only match to 'X' in the trie (=needles)

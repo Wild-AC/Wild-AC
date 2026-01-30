@@ -112,7 +112,13 @@ TEST_CASE("ambiguity budget exhaustion")
   
   SUBCASE("insufficient budget (1 < 2 required)")
   {
-    const auto hits = runSearch(needles, "BZ", 1);
+    auto hits = runSearch({ "DE" }, "BZ", 1);
+    CHECK(hits.empty());
+    hits = runSearch({ "NE" }, "BZ", 1);
+    CHECK(hits.empty());
+    hits = runSearch({ "NQ" }, "BZ", 1);
+    CHECK(hits.empty());
+    hits = runSearch({ "DQ" }, "BZ", 1);
     CHECK(hits.empty());
   }
   

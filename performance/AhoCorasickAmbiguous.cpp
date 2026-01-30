@@ -314,24 +314,16 @@ namespace OpenMS
     return false;
   }
 
-  bool ACTrie::addHitsScout_(Index i, const ACScout& scout, const size_t text_pos, std::vector<Hit>& hits, const int current_scout_depths) const
+  void ACTrie::addHitsScout_(Index i, const int min_patt_length, const size_t text_pos, std::vector<Hit>& hits) const
   {
     if (trie_[i()].depth_and_hits.has_hit)
     {
-      bool added_a_hit = false;
       for (const NeedleSite& needle : vec_index2needles_.at(i()))
-      {
-        // we want the first AAA of the scout to be part of the hit; otherwise that hit will be reported by shorter sub-scouts or the Primary
-        if (current_scout_depths - needle.length >= scout.max_prefix_loss_leftover)
-        {
-          return added_a_hit;
-        }
+      { // we want the first AAA of the scout to be part of the hit; otherwise that hit will be reported by shorter sub-scouts or the Primary
+        if (needle.length <= min_patt_length) return;
         hits.emplace_back(needle.index, needle.length, Hit::T(text_pos - needle.length));
-        added_a_hit = true;
       }
-      return true;
     }
-    return false;
   }
   
   Index ACTrie::follow_(const Index i, const AA aa) const
@@ -369,7 +361,8 @@ namespace OpenMS
     // update the prefix length
     scout.max_prefix_loss_leftover -= up_count;
     scout.tree_pos = j;
-    addHitsScout_(j, scout, scout.textPos(state), state.hits, new_depth);
+    
+    addHitsScout_(j, new_depth - scout.max_prefix_loss_leftover, scout.textPos(state), state.hits);
     return true;
   }
 
