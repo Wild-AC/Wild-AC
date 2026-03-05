@@ -6,17 +6,17 @@ project(AC_Didactic
 )
 find_package(OpenMP REQUIRED)
 
-add_executable(AC_Standalone
+add_executable(WildAC
     AC_Standalone.cpp
     AhoCorasickAmbiguous.cpp
     AhoCorasickAmbiguous.h
 )
 
-target_compile_features(AC_Standalone
+target_compile_features(WildAC
     PRIVATE cxx_std_20
 )
 
-target_link_libraries(AC_Standalone
+target_link_libraries(WildAC
     PRIVATE OpenMP::OpenMP_CXX
 )
 
