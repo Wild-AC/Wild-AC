@@ -7,7 +7,7 @@ project(AC_Didactic
 find_package(OpenMP REQUIRED)
 
 add_executable(WildAC
-    AC_Standalone.cpp
+    WildAC.cpp
     AhoCorasickAmbiguous.cpp
     AhoCorasickAmbiguous.h
 )
