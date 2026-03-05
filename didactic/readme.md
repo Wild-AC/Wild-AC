@@ -1,7 +1,7 @@
 # General
 
-An implementation of the Wild-AC algorithm without optimizing the code and data layout for speed.
-This implementation focusses on maximum transparency to foster algorithmic understanding for the reader.
+An implementation of the Wild-AC algorithm with a focus on maximum simplicity to foster algorithmic understanding for the reader.
+
 
 The implementation supports ambiguous amino acids (AAA), but no mismatches for clarity.
 
@@ -24,7 +24,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build
 ```
 
-The above will build the WildAC executable, as well as a test suite `AhoCorasickAmbiguous_test.exe`.
+The above snipptes will create the WildAC executable, as well as a test suite `AhoCorasickAmbiguous_test[.exe]`.
 
 # Usage
 

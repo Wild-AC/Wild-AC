@@ -33,17 +33,17 @@ set(CMAKE_EXE_LINKER_FLAGS_RELWITHDBGOPT "${CMAKE_EXE_LINKER_FLAGS_RELEASE}")
 # ------------------------------------------------------------------
 # Target
 # ------------------------------------------------------------------
-add_executable(AC_Standalone
-    AC_Standalone.cpp
+add_executable(WildAC
+    WildAC.cpp
     AhoCorasickAmbiguous.cpp
     AhoCorasickAmbiguous.h
 )
 
-target_compile_features(AC_Standalone
+target_compile_features(WildAC
     PRIVATE cxx_std_20
 )
 
-target_link_libraries(AC_Standalone
+target_link_libraries(WildAC
     PRIVATE OpenMP::OpenMP_CXX
 )
 
@@ -53,7 +53,7 @@ target_link_libraries(AC_Standalone
 if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 
     # Release
-    target_compile_options(AC_Standalone PRIVATE
+    target_compile_options(WildAC PRIVATE
         $<$<CONFIG:Release>:
             -O3
             -march=native
@@ -62,7 +62,7 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     )
 
     # RelWithDbgOpt
-    target_compile_options(AC_Standalone PRIVATE
+    target_compile_options(WildAC PRIVATE
         $<$<CONFIG:RelWithDbgOpt>:
             -O3
             -march=native
