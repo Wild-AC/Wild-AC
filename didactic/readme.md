@@ -51,33 +51,38 @@ Loaded protein ABZNQ and 4 peptides
 
 Build trie with 11 nodes and 4 needles.
 Trie has 11 nodes
-Primary following edge A from node 0 to node 6
-Created scout following edge D from node 6 to node 7
-Created scout following edge N from node 6 to node 9
-Primary following edge B from node 6 to node 0
-Sub-Scout created at node 7, exploring edge E ...
-Scout died following edge E from node 7 to node 3
- --> died
-Sub-Scout created at node 7, exploring edge Q ...
-Hit found (Scout): ADQ at pos 0
- --> reached to node 8
-Scout died following edge Z from node 7 to node 0
-Sub-Scout created at node 9, exploring edge E ...
-Scout died following edge E from node 9 to node 3
- --> died
-Sub-Scout created at node 9, exploring edge Q ...
-Hit found (Scout): ANQ at pos 0
-Hit found (Scout): NQ at pos 1
- --> reached to node 10
-Scout died following edge Z from node 9 to node 0
-Scout died following edge N from node 8 to node 1
-Scout died following edge N from node 10 to node 1
-Created scout following edge E from node 0 to node 3
-No scout created following edge Q from node 0 (ended in root)
+Primary following edge A from node 0 to node 1
+# Created scout following edge D from node 1 to node 2
+# Created scout following edge N from node 1 to node 4
+Primary following edge B from node 1 to node 0
+## Creating sub-scouts from current scout at node 2...
+Sub-Scout created at node 2, exploring edge E ...
+ --> sub-scout died at node 8 (due to prefix loss of 2)
+Sub-Scout created at node 2, exploring edge Q ...
+!!! Hit found (Scout): ADQ at text-position 0
+ --> sub-scout reached node 3 (will be put in scout queue)
+## End sub-scout creation
+ --> Scout died following edge Z from node 2 to node 0 (due to prefix loss of 3)
+## Creating sub-scouts from current scout at node 4...
+Sub-Scout created at node 4, exploring edge E ...
+ --> sub-scout died at node 8 (due to prefix loss of 2)
+Sub-Scout created at node 4, exploring edge Q ...
+!!! Hit found (Scout): ANQ at text-position 0
+!!! Hit found (Scout): NQ at text-position 1
+ --> sub-scout reached node 5 (will be put in scout queue)
+## End sub-scout creation
+ --> Scout died following edge Z from node 4 to node 0 (due to prefix loss of 3)
+ --> Scout died following edge N from node 3 to node 6 (due to prefix loss of 3)
+ --> Scout died following edge N from node 5 to node 6 (due to prefix loss of 3)
+# Created scout following edge E from node 0 to node 8
+# No scout created following edge Q from node 0 (ended in root)
 Primary following edge Z from node 0 to node 0
-Hit found (Scout): ENQ at pos 2
-Primary following edge N from node 0 to node 1
-Primary following edge Q from node 1 to node 2
-Hit found (primary): NQ at pos 3
+ --> Scout successfully followed edge N from node 8 to node 9
+!!! Hit found (Scout): ENQ at text-position 2
+!!! Hit SKIPPED (Scout), since AAA is not included: NQ at text-position 3
+ --> Scout successfully followed edge Q from node 9 to node 10
+Primary following edge N from node 0 to node 6
+Primary following edge Q from node 6 to node 7
+!!! Hit found (primary): NQ at text-position 3
 Found 5 peptides in protein ABZNQ.
 ```

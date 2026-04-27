@@ -133,7 +133,7 @@ namespace AC
     {
       const auto text_start = text_pos - needle.length();
       hits.emplace_back(needle, text_start);
-      std::cout << "Hit found (primary): " << needle << " at pos " << text_start << "\n";
+      std::cout << "!!! Hit found (primary): " << needle << " at text-position " << text_start << "\n";
     }
     return !node.needles.empty();
   }
@@ -143,12 +143,13 @@ namespace AC
     const auto& node = trie_[i()];
     for (const auto& needle : node.needles)
     { // we want the first AAA of the scout to be part of the hit; otherwise that hit will be reported by shorter sub-scouts or the Primary
+      auto text_start = text_pos - needle.length();
       if (needle.length() <= min_patt_length)
       {
-        return;
+        std::cout << "!!! Hit SKIPPED (Scout), since AAA is not included: " << needle << " at text-position " << text_start << "\n";
+        continue;
       }
-      auto text_start = text_pos - needle.length();
-      std::cout << "Hit found (Scout): " << needle << " at pos " << text_start << "\n";
+      std::cout << "!!! Hit found (Scout): " << needle << " at text-position " << text_start << "\n";
       hits.emplace_back(needle, text_start);
     }
   }
@@ -174,23 +175,23 @@ namespace AC
     return follow_(suf, aa);
   }
 
-  bool ACTrie::followScout_(ACScout& scout, const char edge, ACTrieState& state) const
+  ScoutMove ACTrie::followScout_(ACScout& scout, const char edge, ACTrieState& state) const
   {
     // let scout follow the original edge
-    Index j = follow_(scout.tree_pos, edge);
+    auto start_pos = scout.tree_pos;
+    Index j = follow_(start_pos, edge);
     const int new_depth = int(trie_[j()].depth);
     // did we loose a prefix?              old-depth                         new depth
-    const int up_count = int(trie_[scout.tree_pos()].depth) - new_depth + 1;
+    const int up_count = int(trie_[start_pos()].depth) - new_depth + 1;
     if (up_count >= scout.max_prefix_loss_leftover)
     { // scout is dead because it lost its AAA/MM
-      std::cout << "Scout died following edge " << edge << " from node " << scout.tree_pos() << " to node " << j() << "\n";
-      return false;
+      return ScoutMove{edge, start_pos, j, up_count, true};
     }
     // update the prefix length
     scout.max_prefix_loss_leftover -= up_count;
     scout.tree_pos = j;
     addHitsScout_(j, new_depth - scout.max_prefix_loss_leftover, scout.textPos(state), state.hits);
-    return true;
+    return ScoutMove{ edge, start_pos, j, up_count, false };
   }
 
   Index ACTrie::stepPrimary_(const Index i, const char edge, ACTrieState& state) const
@@ -240,7 +241,16 @@ namespace AC
       }
 
       // process the scout itself (adds hits, if any)
-      if (!followScout_(scout, edge, state)) return false;
+      auto r = followScout_(scout, edge, state);
+      if (!r.died)
+      {
+        std::cout << " --> Scout successfully followed edge " << r.edge << " from node " << r.start_node() << " to node " << r.end_node() <<  '\n';
+      }
+      else
+      {
+        std::cout << " --> Scout died following edge " << r.edge << " from node " << r.start_node() << " to node " << r.end_node() << " (due to prefix loss of " << r.prefix_lost << ")\n";
+        return false;
+      }
     }
     return false; // end of query reached
   }
@@ -255,31 +265,34 @@ namespace AC
         const uint8_t depth = trie_[scout_pos()].depth;
         state.scouts.emplace(state.textPosIt(), scout_pos, aaa_left, depth);
         addHits_(scout_pos, state.scouts.back().textPos(state), state.hits);
-        std::cout << "Created scout following edge " << aa << " from node " << i() << " to node " << scout_pos() << '\n';
+        std::cout << "# Created scout following edge " << aa << " from node " << i() << " to node " << scout_pos() << '\n';
       }
       else
       {
-        std::cout << "No scout created following edge " << aa << " from node " << i() << " (ended in root)\n";
+        std::cout << "# No scout created following edge " << aa << " from node " << i() << " (ended in root)\n";
       }
     });
   }
 
   void ACTrie::createSubScouts_(const ACScout& prototype, const char fromAA, const char toAA, ACTrieState& state) const
   {
+    std::cout << "## Creating sub-scouts from current scout at node " << prototype.tree_pos() << "...\n";
     forAAInRange(fromAA, toAA, [&](const char aa)
     {
       ACScout s(prototype);
       std::cout << "Sub-Scout created at node " << prototype.tree_pos() << ", exploring edge " << aa << " ...\n";
-      if (followScout_(s, aa, state))
+      const auto r = followScout_(s, aa, state);
+      if (!r.died)
       {
-        std::cout << " --> reached to node " << s.tree_pos() << '\n';
+        std::cout << " --> sub-scout reached node " << r.end_node() << " (will be put in scout queue)\n";
         state.scouts.push(std::move(s));
       }
       else
       {
-        std::cout << " --> died\n";
+        std::cout << " --> sub-scout died at node " << r.end_node() << " (due to prefix loss of " << r.prefix_lost << ")\n";
       }
     });
+    std::cout << "## End sub-scout creation\n";
   }
 
   Index ACTrie::findChild_(Index parent, char child_label) const

@@ -188,6 +188,15 @@ namespace AC
     std::string query_;                ///< current query ( = haystack = text)
   };
 
+  /// Information about a Scout consuming a character and traversing the trie (could involve suffix links)
+  struct ScoutMove
+  {
+    char edge; /// edge which was followed
+    Index start_node; 
+    Index end_node;
+    int prefix_lost; /// number of chars lost (happens when using suffix links)
+    bool died; /// did the scout loose its AAA prefix and died?
+  };
   /// An Aho Corasick trie (mainly a set of nodes with suffix links)
   class ACTrie
   {
@@ -245,7 +254,7 @@ namespace AC
 
     /// Advances @p scout by consuming @p edge; same as follow_(), just for a scout
     /// Returns true if scout is still alive, false otherwise
-    bool followScout_(ACScout& scout, const char edge, ACTrieState& state) const;
+    ScoutMove followScout_(ACScout& scout, const char edge, ACTrieState& state) const;
 
     /// Same as follow_, but considers trying mismatches and AAA's if possible (by adding scouts to @p state)
     /// @return The new tree node, where Primary is at after consuming @p edge
