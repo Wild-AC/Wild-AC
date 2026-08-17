@@ -133,7 +133,6 @@ void search(const std::vector<string>& peptides, OpenMS::ACTrie& trie, OpenMS::A
     // here you could do something with the hit, e.g., store it in a vector or print it
   }
   **/
-  func_threads.total_peptides += state.hits.size();
 }
 
 int main(int argc, char** argv)
@@ -226,7 +225,6 @@ int main(int argc, char** argv)
     // join results
     #pragma omp critical(PeptideIndexer_joinAC)
     {
-      ac_trie.getAllHits(ac_state); // clear any remaining hits
       stats.merge(stats_threads);
     } 
   } // end omp parallel

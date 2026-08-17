@@ -47,31 +47,48 @@ target_link_libraries(WildAC
     PRIVATE OpenMP::OpenMP_CXX
 )
 
+# same as WildAC, but additionally writes a mapping report (peptide/protein/index)
+add_executable(WildAC-with-mapping
+    WildAC-with-mapping.cpp
+    AhoCorasickAmbiguous.cpp
+    AhoCorasickAmbiguous.h
+)
+
+target_compile_features(WildAC-with-mapping
+    PRIVATE cxx_std_20
+)
+
+target_link_libraries(WildAC-with-mapping
+    PRIVATE OpenMP::OpenMP_CXX
+)
+
 # ------------------------------------------------------------------
 # Compiler flags (GCC / Clang)
 # ------------------------------------------------------------------
 if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 
-    # Release
-    target_compile_options(WildAC PRIVATE
-        $<$<CONFIG:Release>:
-            -O3
-            -march=native
-            -mtune=native
-        >
-    )
+    foreach(_target WildAC WildAC-with-mapping)
+        # Release
+        target_compile_options(${_target} PRIVATE
+            $<$<CONFIG:Release>:
+                -O3
+                -march=native
+                -mtune=native
+            >
+        )
 
-    # RelWithDbgOpt
-    target_compile_options(WildAC PRIVATE
-        $<$<CONFIG:RelWithDbgOpt>:
-            -O3
-            -march=native
-            -mtune=native
-            -ggdb
-            -g3
-            -fno-omit-frame-pointer
-        >
-    )
+        # RelWithDbgOpt
+        target_compile_options(${_target} PRIVATE
+            $<$<CONFIG:RelWithDbgOpt>:
+                -O3
+                -march=native
+                -mtune=native
+                -ggdb
+                -g3
+                -fno-omit-frame-pointer
+            >
+        )
+    endforeach()
 endif()
 
 # ------------------------------------------------------------------
