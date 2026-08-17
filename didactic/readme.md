@@ -7,7 +7,7 @@ The implementation supports ambiguous amino acids (AAA), but no mismatches for c
 
 # Building from Source
 
-You need CMake and a working C++ compiler to build the Wild-AC executable.
+You need CMake and a working C++20 compiler to build the Wild-AC executable.
 
 Available build types are `Release` (default) or `Debug`.
 
