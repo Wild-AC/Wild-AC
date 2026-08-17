@@ -24,7 +24,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDbgOpt
 cmake --build build
 ```
 
-The above snipptes will create the WildAC executable and its `WildAC-with-mapping` variant (see below), as well as a test suite `AhoCorasickAmbiguous_test[.exe]`.
+The above snipptes will create the `WildAC` executable and its `WildAC-with-mapping` variant (see below), as well as a test suite `AhoCorasickAmbiguous_test[.exe]`.
 
 # Usage
 
