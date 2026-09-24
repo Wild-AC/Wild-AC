@@ -212,7 +212,8 @@ namespace AC
     /** 
       @brief Default C'tor which create the trie including suffix links
 
-      @param needles The needles (patterns) to add to the trie
+      @param needles The needles (patterns) to add to the trie. Empty needles are skipped with a warning
+                     (they would match at every position and are thus meaningless)
       @param max_aaa Maximum number of ambiguous amino acids (B,J,Z,X) allowed in a hit
     */
     ACTrie(const std::vector<std::string>& needles, uint32_t max_aaa = 0);
@@ -234,8 +235,10 @@ namespace AC
     void buildTrie_(const std::vector<std::string>& needles);
 
     /// Add a needle to build up the trie.
+    /// An empty @p needle is skipped with a warning (it would end at the root node and thus be reported at every text position)
+    /// @return returns false if needle is the empty string; true otherwise
     /// @throw Exception::InvalidValue if @p needle contains an invalid amino acid (such as '*')
-    void addNeedle_(const std::string& needle);
+    bool addNeedle_(const std::string& needle);
 
     /// Insert a new child node into the trie (unless already present) when starting at parent node @p from and following the edge labeled @p edge.
     /// Return the index of the (new) child node.

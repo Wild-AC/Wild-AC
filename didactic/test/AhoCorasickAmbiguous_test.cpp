@@ -3,6 +3,8 @@
 #include "../AhoCorasickAmbiguous.h"
 
 #include <algorithm>
+#include <numeric>
+#include <omp.h>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -154,4 +156,66 @@ TEST_CASE("positions include skipped invalid chars")
   // '*' is skipped as invalid, but positions are reported against the raw string
   std::vector<AC::Hit> expected = { AC::Hit{"AB", 1} };
   CHECK(sortHits(hits) == sortHits(expected));
+}
+
+///
+/// An empty needle ends at the root node, and buildTrie_() copies the needles of a node's suffix target into that
+/// node -- since every suffix chain ends at the root, the empty needle would be reported at virtually every text
+/// position (the performance implementation even collects hits until memory runs out, see OpenMS issue #2987).
+/// Empty needles are therefore skipped when the trie is built.
+///
+TEST_CASE("empty needles are skipped")
+{
+  SUBCASE("interleaved with real needles")
+  {
+    const auto with_empty = runSearch({ "", "AB", "", "BC", "" }, "ABC", 0);
+    const auto without_empty = runSearch({ "AB", "BC" }, "ABC", 0);
+    CHECK(sortHits(with_empty) == sortHits(without_empty));
+  }
+
+  SUBCASE("only empty needles find nothing")
+  {
+    CHECK(runSearch({ "", "" }, "ABC", 0).empty());
+  }
+}
+
+///
+/// Regression test for a crash when more threads than proteins are searched: every thread keeps its own ACTrieState,
+/// and a thread which never receives a protein never calls setQuery() on it. Such a state must still report
+/// 'query fully consumed' instead of dereferencing an uninitialized query iterator.
+///
+TEST_CASE("multi-threading: states which never saw a query")
+{
+  const AC::ACTrie trie({ "AB", "BC" }, 0);
+
+  SUBCASE("a state without setQuery() yields no hits instead of crashing")
+  {
+    AC::ACTrieState state; // never queried
+    CHECK(trie.nextHits(state) == false);
+    CHECK(state.hits.empty());
+  }
+
+  SUBCASE("parallel search with fewer proteins than threads")
+  {
+    const std::vector<std::string> proteins { "ABC", "XABCX" }; // AB + BC in each
+    omp_set_num_threads(8);                                     // deliberately more threads than proteins
+    std::vector<size_t> hits_per_thread(omp_get_max_threads(), 0);
+
+    #pragma omp parallel
+    {
+      AC::ACTrieState state; // one state per thread; idle threads never call setQuery() on theirs
+      size_t hits = 0;
+      #pragma omp for schedule(dynamic) nowait
+      for (int i = 0; i < (int)proteins.size(); ++i)
+      {
+        state.setQuery(proteins[i]);
+        while (trie.nextHits(state)) hits += state.hits.size();
+      }
+      // drain every state once more, including those of threads which never got a protein (this used to crash)
+      while (trie.nextHits(state)) hits += state.hits.size();
+      hits_per_thread[omp_get_thread_num()] = hits;
+    }
+
+    CHECK(std::accumulate(hits_per_thread.begin(), hits_per_thread.end(), size_t(0)) == 4);
+  }
 }

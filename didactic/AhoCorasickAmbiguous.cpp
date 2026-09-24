@@ -33,8 +33,19 @@ namespace AC
     buildTrie_(needles);
   }
 
-  void ACTrie::addNeedle_(const std::string& needle)
+  bool ACTrie::addNeedle_(const std::string& needle)
   {
+    if (needle.empty())
+    { // An empty needle would end at the root node, and buildTrie_() copies the needles of a node's suffix target into
+      // that node -- since every suffix chain ends at the root, the empty needle would be reported as a hit at
+      // virtually every text position. In the performance implementation the very same input makes the search collect
+      // hits until memory runs out (see OpenMS issue #2987), so skip it here as well.
+      // Note: unlike the performance implementation, this trie stores needles as strings (not by index), so nothing
+      //       else needs to be kept in sync.
+      std::cerr << "ACTrie: Skipping an empty peptide that was used as input.\n";
+      return false;
+    }
+
     Index cn {0}; // start at root
     for (char c : needle)
     {
@@ -46,6 +57,7 @@ namespace AC
     }
     // ... and remember a needle ends here
     trie_[cn()].needles.push_back(needle);
+    return true;
   }
 
   void ACTrie::buildTrie_(const std::vector<std::string>& needles)
@@ -55,9 +67,10 @@ namespace AC
     //////////////////////////////////
     
     trie_.emplace_back(); // create root node
+    size_t valid_needles {0};
     for (const auto& s : needles) 
     {
-      addNeedle_(s);
+      valid_needles += addNeedle_(s);
     }
 
     //////////////////////////////////
@@ -82,7 +95,7 @@ namespace AC
       node.needles.insert(node.needles.end(), trie_[node.suffix()].needles.begin(), trie_[node.suffix()].needles.end()); // collect needles from suffix
     }
 
-    std::cout << "\nBuild trie with " << trie_.size() << " nodes and " << needles.size() << " needles.\n";
+    std::cout << "\nBuild trie with " << trie_.size() << " nodes and " << valid_needles << " needles.\n";
   }
 
   bool ACTrie::nextHits(ACTrieState& state) const

@@ -4,6 +4,8 @@
 #include "../AhoCorasickAmbiguous.h"
 
 #include <algorithm>
+#include <numeric>
+#include <omp.h>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -439,5 +441,81 @@ TEST_CASE("mismatch with ambiguous AA in pattern")
     const auto hits = runSearch(needles, "XDE", 1, 1); // X->A is MM, D->B expands
     std::vector<ExpHit> expected = { {"ABE", 0} };
     CHECK(sortHits(hits) == sortHits(expected));
+  }
+}
+
+///
+/// An empty needle would end at the root node and flag it as a hit. Since the root's suffix link points to itself,
+/// the search then never leaves the root and collects hits until memory runs out (OpenMS issue #2987).
+/// Empty needles are therefore skipped -- but they still consume a needle index, so all other needles keep theirs.
+///
+TEST_CASE("empty needles are skipped but consume a needle index")
+{
+  const std::string haystack = "MBBDEABCRAFG";
+
+  SUBCASE("interleaved with real needles")
+  {
+    const std::vector<std::string> with_empty {"", "MDDDEADC", "MDD", "", "DD", "DEADC", ""};
+    const std::vector<std::string> without_empty {"MDDDEADC", "MDD", "DD", "DEADC"};
+
+    OM::ACTrie trie(4, 0);
+    trie.addNeedlesAndCompress(with_empty);
+    CHECK(trie.getNeedleCount() == 7); // empty needles are counted as well
+
+    // runSearch() maps each hit back via needles.at(h.needle_index), so this also verifies that the skipped
+    // needles do not shift the indices of the remaining ones
+    CHECK(sortHits(runSearch(with_empty, haystack, 4)) == sortHits(runSearch(without_empty, haystack, 4)));
+  }
+
+  SUBCASE("only empty needles find nothing")
+  {
+    const std::vector<std::string> needles {"", ""};
+    OM::ACTrie trie(4, 0);
+    trie.addNeedlesAndCompress(needles);
+    CHECK(trie.getNeedleCount() == 2);
+    CHECK(runSearch(needles, haystack, 4).empty()); // instead of running out of memory
+  }
+}
+
+///
+/// Regression test for a crash when more threads than proteins are searched: every thread keeps its own ACTrieState,
+/// and a thread which never receives a protein never calls setQuery() on it. Such a state must still report
+/// 'query fully consumed' instead of dereferencing an uninitialized query iterator.
+///
+TEST_CASE("multi-threading: states which never saw a query")
+{
+  const std::vector<std::string> needles {"MDD", "DEADC"};
+  OM::ACTrie trie(0, 0);
+  trie.addNeedlesAndCompress(needles);
+
+  SUBCASE("a state without setQuery() yields no hits instead of crashing")
+  {
+    OM::ACTrieState state; // never queried
+    CHECK(trie.nextHits(state) == false);
+    CHECK(state.hits.empty());
+  }
+
+  SUBCASE("parallel search with fewer proteins than threads")
+  {
+    const std::vector<std::string> proteins {"MDDDEADC", "AMDDA"}; // MDD@0 + DEADC@3, and MDD@1
+    omp_set_num_threads(8);                                        // deliberately more threads than proteins
+    std::vector<size_t> hits_per_thread(omp_get_max_threads(), 0);
+
+    #pragma omp parallel
+    {
+      OM::ACTrieState state; // one state per thread; idle threads never call setQuery() on theirs
+      size_t hits = 0;
+      #pragma omp for schedule(dynamic) nowait
+      for (int i = 0; i < (int)proteins.size(); ++i)
+      {
+        state.setQuery(proteins[i]);
+        while (trie.nextHits(state)) hits += state.hits.size();
+      }
+      // drain every state once more, including those of threads which never got a protein (this used to crash)
+      while (trie.nextHits(state)) hits += state.hits.size();
+      hits_per_thread[omp_get_thread_num()] = hits;
+    }
+
+    CHECK(std::accumulate(hits_per_thread.begin(), hits_per_thread.end(), size_t(0)) == 3);
   }
 }
